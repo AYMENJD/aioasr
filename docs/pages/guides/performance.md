@@ -10,7 +10,26 @@ The speed says how much audio is written down in the time that passes. At {{ spe
 
 These numbers are from {{ machine }}, with the model `en-es-it-pt` and the default options. The rows without AVX2 or AVX run the engine's code for such processors on the same machine. A real old processor is slower.
 
-The test recording is a short clip, repeated. Speed depends on the recording: audiobook chapters of two to eight minutes needed about one and a half to two and a half times as long per minute of sound.
+The recordings are English audiobooks from LibriSpeech:
+
+| Rows | Recordings |
+| --- | --- |
+| 8 recordings at once | 229 recordings of up to eight minutes, {{ corpus_minutes }} minutes in total |
+| 4 threads, and one core with AVX2 | Three chapters of two to three and a half minutes |
+| Without AVX2 and without AVX | One of these chapters. It is a slow one: with AVX2 it ran at 32x, not at {{ speed_one }}x |
+
+Speed depends on the recording, so yours can be faster or slower.
+
+## Compared with tinyasr
+
+aioasr runs on a tuned copy of [tinyasr](https://github.com/dkaraush/tinyasr). The column `tinyasr` is the original engine in a plain Rust program, with the same model, recordings and options. aioasr was measured as you use it, from Python. Both took turns on the same machine, and the middle of three to five runs counts.
+
+- On one core with AVX2, aioasr is 14% faster.
+- Without AVX it is almost twice as fast, because it has integer code for such processors.
+- With AVX but without AVX2, the difference is only about 3%.
+- Both get {{ wer }}% of the words wrong. The text differs in small details.
+
+ARM processors, such as Apple silicon and the Raspberry Pi, are not compared yet. Most of our changes are for Intel and AMD, so expect a smaller difference there.
 
 ## Measure your machine
 

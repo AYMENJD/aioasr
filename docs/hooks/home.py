@@ -219,8 +219,11 @@ def language_table():
 
 
 def speed_table():
-    rows = [f"| {r['name']}, {r['note']} | {r['speed']:.0f}x |" for r in speed()["setups"]]
-    return "\n".join(["| Setup | Speed |", "| --- | --- |", *rows])
+    rows = [
+        f"| {r['name']}, {r['note']} | {r['speed']:.0f}x | {r['tinyasr']:.0f}x |"
+        for r in speed()["setups"]
+    ]
+    return "\n".join(["| Setup | aioasr | tinyasr |", "| --- | --- | --- |", *rows])
 
 
 def small_table():

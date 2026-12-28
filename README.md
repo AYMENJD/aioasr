@@ -14,8 +14,8 @@ aioasr turns speech into text in async **Python**. It runs on your own machine, 
 
 ## Features
 
-- **Fast**: One laptop core writes down a minute of speech in about a second
-- **Small**: A Python process with a loaded model takes about 110 MB, so it fits on a cheap server
+- **Fast**: One laptop core writes down a minute of speech in 1.4 seconds
+- **Small**: A Python process with a loaded model takes about 130 MB, so it fits on a cheap server
 - **Private**: The audio never leaves your machine, and after the first download it works offline
 - **Any recording**: MP3, OGG, M4A, FLAC, WAV and the sound of videos, without ffmpeg
 - **Live**: Show the text while someone is still speaking
@@ -155,15 +155,19 @@ aioasr models                       # List the models and their languages
 
 ## Speed
 
-| Setup                           | Speed |
-| ------------------------------- | ----- |
-| All cores, 8 recordings at once | 206x  |
-| Default settings, 4 threads     | 115x  |
-| One core, AVX2 and VNNI         | 66x   |
-| One core, without AVX2          | 32x   |
-| One core, without AVX           | 24x   |
+aioasr is built on tinyasr, which is already fast, and gets more out of the same processor. The model is the same, and so is the number of mistakes:
 
-At `60x`, an hour of speech takes one minute. Measured on a laptop with an Intel Core i5-12450H, and [explained in the docs](https://aioasr.pages.dev/guides/performance/). See how fast yours is:
+| Setup                           | aioasr  | tinyasr |
+| ------------------------------- | ------- | ------- |
+| All cores, 8 recordings at once | 118x    | 111x    |
+| Default settings, 4 threads     | 74x     | 70x     |
+| One core, AVX2 and VNNI         | **43x** | 38x     |
+| One core, without AVX2          | 15x     | 15x     |
+| One core, without AVX           | **12x** | 6x      |
+
+At `60x`, an hour of speech takes one minute. On one core of a recent processor aioasr is 14% faster, and on processors without AVX almost twice as fast, with the time that Python needs included.
+
+Measured with audiobooks on a laptop with an Intel Core i5-12450H. ARM processors are not compared yet. The [docs](https://aioasr.pages.dev/guides/performance/) explain the numbers. See how fast yours is:
 
 ```bash
 aioasr bench talk.wav -l en
