@@ -4,6 +4,7 @@ import asyncio
 import gzip
 import hashlib
 import inspect
+import os
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, get_type_hints
@@ -145,6 +146,7 @@ def test_concurrent_cache_population(
         moved = await copy._asset("test-model", False)
         assert moved.read_bytes() == b"test weights"
         moved.write_bytes(b"other weight")
+        os.utime(moved, (1, 1))  # The clock of Windows may not have moved since the check
         with pytest.raises(asr.ModelNotCachedError):
             await copy._asset("test-model", False)
 
