@@ -1,0 +1,25 @@
+https://github.com/dkaraush/tinyasr
+39021c5372df3d311c9968583c60331e03ab097b
+
+Local patches, one commit each on the branch x86-kernels of https://github.com/AYMENJD/tinyasr
+All x86-64 kernels from SSSE3 up give the same text, with any number of threads.
+
+1. Integer kernels for x86-64 processors without AVX (src/kernels.rs)
+   SSSE3 processors ran f32 code. They now run the int8 kernels on 128-bit registers.
+   TINYASR_X86 also takes ssse3.
+2. Faster integer kernels for AVX2 and VNNI (src/kernels.rs)
+   Two sets of sums for one and two rows, fewer shuffles at the end of a block.
+3. Attention products on the integer kernels on x86-64 (src/kernels.rs, gather in src/pool.rs)
+   Activations at 16-bit precision, as the ARM kernels do. Tests: x86_wide_codes,
+   attention_products_match_f32.
+4. softplus without a division (src/kernels.rs, src/model.rs). Test: softplus_matches_ln.
+5. Beam search (src/model.rs)
+   Skips a hypothesis that cannot enter the beam, and moves the last copy of one
+   where it was cloned.
+6. Less work for memory (src/fbank.rs, src/model.rs)
+   One filterbank per process, buffers that are overwritten are not zeroed first.
+7. kernels() names the code picked for the processor (src/lib.rs, src/kernels.rs).
+8. detect_speech() picks a language from audio that is already filtered for speech
+   (src/lid/mod.rs).
+
+To see them: git log -p main..x86-kernels in the fork. This folder is a copy of its src.

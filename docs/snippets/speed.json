@@ -1,0 +1,49 @@
+{
+  "machine": "a laptop with an Intel Core i5-12450H",
+  "setups": [
+    {
+      "id": "all",
+      "name": "All cores",
+      "note": "8 recordings at once",
+      "speed": 205.98488759041942
+    },
+    {
+      "id": "default",
+      "name": "Default settings",
+      "note": "4 threads",
+      "speed": 115.06940226903465
+    },
+    {
+      "id": "one",
+      "name": "One core",
+      "note": "AVX2 and VNNI",
+      "speed": 65.68878580535738
+    },
+    {
+      "id": "avx",
+      "name": "One core",
+      "note": "without AVX2",
+      "speed": 31.518219052186502
+    },
+    {
+      "id": "old",
+      "name": "One core",
+      "note": "without AVX",
+      "speed": 24.334059037120134
+    }
+  ],
+  "values": {
+    "wer": "4.9",
+    "corpus_minutes": "62",
+    "memory": "110",
+    "parallel_workers": 8,
+    "parallel_memory": "150",
+    "load": "160",
+    "live_cpu": "20",
+    "live_cpu_old": "47",
+    "live_cpu_avx": "40",
+    "delay": "1.2",
+    "gain": "1.7",
+    "report": "System                      Linux 6.18.58.1-microsoft-standard-WSL2 x86_64\nProcessor                   12th Gen Intel(R) Core(TM) i5-12450H (12 CPUs, avx-vnni)\nPython                      3.13.5\nModel load                  158 ms\nFile, 1 thread              66x real time\nFile, 4 threads (default)   115x real time\n8 files at once             206x real time\nLive stream                 20% of one core\nFirst live text             after 1.0 s of audio\nLongest event loop delay    1.2 ms\nPeak memory                 111 MB\nPeak memory, 8 files        151 MB"
+  }
+}

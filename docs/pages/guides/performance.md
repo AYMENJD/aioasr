@@ -1,0 +1,71 @@
+---
+description: Measured speed, memory and delay of aioasr on different processors, how the numbers were made, and how to measure your machine.
+---
+
+# Performance
+
+{{ speed_table }}
+
+The speed says how much audio is written down in the time that passes. At {{ speed_one }}x, a minute of speech takes {{ minute }} seconds.
+
+These numbers are from {{ machine }}, with the model `en-es-it-pt` and the default options. The rows without AVX2 or AVX run the engine's code for such processors on the same machine. A real old processor is slower.
+
+## Measure your machine
+
+The benchmark is part of the package. It needs a 16-bit WAV file with speech, repeats it to a minute and prints a report:
+
+```bash
+python -m aioasr.bench speech.wav --language en
+```
+
+```text
+{{ report }}
+```
+
+`--markdown` prints a table and `--json` prints data for a program. `--runs` and `--workers` change how much is measured.
+
+Close other programs before you measure. Laptops run slower on battery and when they are hot, so repeat the test and compare the middle values.
+
+## Threads
+
+One recording gets faster with more threads, but not in proportion. Four threads are about {{ gain }} times as fast as one. That is why the default stops at 4. If you have several recordings, [use workers](workers.md#workers-and-threads).
+
+```python
+asr.open(language="en", threads=8)
+```
+
+The text is the same with every number of threads.
+
+## Processors
+
+The engine contains code for several generations of processors and picks the best when it loads. `aioasr.KERNELS` says which:
+
+| Value | Processors |
+| --- | --- |
+| `avx512-vnni`, `avx-vnni` | Intel and AMD, about 2020 and later |
+| `avx2` | Intel since 2013, AMD since 2015 |
+| `avx` | Intel since 2011, AMD since 2011 |
+| `ssse3` | Intel since 2006, AMD since 2011, and virtual machines that hide AVX |
+| `portable` | Any other processor. The text can differ in small details. |
+| `neon-i8mm`, `neon-dotprod` | Apple silicon, AWS Graviton 2 and later, Raspberry Pi 5 |
+| `neon` | All other 64-bit ARM, such as Raspberry Pi 4 |
+
+From `ssse3` on, all x86 variants give exactly the same text.
+
+A virtual machine sometimes hides what the processor can do. If you see `ssse3` on a modern server, set the processor type of the virtual machine to `host`.
+
+## Memory
+
+A process with a loaded model and one recording peaks at {{ memory }} MB. With {{ parallel_workers }} recordings at once it peaks at {{ parallel_memory }} MB, because the workers share the model. Python itself is part of both numbers.
+
+Long-running programs do not grow. The test suite opens and closes recognizers many times and fails if the memory does not come back.
+
+## Your event loop
+
+While a recording was decoded, the longest delay of the event loop was {{ delay }} ms. Reading files and decoding never happen on the thread of the loop.
+
+## Accuracy
+
+On {{ corpus_minutes }} minutes of English audiobooks from the [LibriSpeech](https://www.openslr.org/12) `dev-clean-2` set, {{ wer }}% of the words were wrong with the default options. The speed work did not change this: the original engine makes the same number of mistakes.
+
+Audiobooks are easy. Meetings, phone calls and noise give more mistakes, and other languages have their own numbers. [Better text](better-text.md) says what you can do.

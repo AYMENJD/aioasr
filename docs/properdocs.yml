@@ -1,0 +1,95 @@
+site_name: aioasr
+site_url: !ENV [SITE_URL, https://aioasr.pages.dev/]
+site_description: The documentation of aioasr, an async Python library that turns speech into text on your own machine.
+site_author: aioasr
+repo_url: https://github.com/AYMENJD/aioasr
+edit_uri: ""
+
+extra:
+  home_title: aioasr - Speech to text in async Python
+  tagline: Speech to text, in async Python.
+
+docs_dir: pages
+
+theme:
+  name: null
+  custom_dir: theme
+  static_templates:
+    - 404.html
+
+hooks:
+  - hooks/home.py
+  - hooks/reference.py
+  - hooks/search.py
+  - hooks/social.py
+
+watch:
+  - hooks
+  - theme
+  - ../aioasr
+  - snippets
+
+plugins: []
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: "#"
+      permalink_title: Link to this section
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: relative_to_docs
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation: getting-started/installation.md
+      - Quickstart: getting-started/quickstart.md
+      - How it works: getting-started/how-it-works.md
+  - Guides:
+      - Overview: guides/index.md
+      - Recordings:
+          - Files: guides/files.md
+          - Subtitles: guides/subtitles.md
+          - Many recordings: guides/workers.md
+      - Live:
+          - Live audio: guides/live.md
+          - Web page: guides/web.md
+      - Languages:
+          - Languages: guides/languages.md
+          - Better text: guides/better-text.md
+          - Models: guides/models.md
+      - Run it:
+          - Performance: guides/performance.md
+          - Small servers: guides/small-servers.md
+          - Errors: guides/errors.md
+      - Help:
+          - Recipes: guides/recipes.md
+  - API reference:
+      - Overview: reference/index.md
+      - Recognition: reference/recognition.md
+      - Recognizer: reference/recognizer.md
+      - Results: reference/results.md
+      - Live events: reference/events.md
+      - Audio and options: reference/audio.md
+      - Models: reference/models.md
+      - Errors: reference/errors.md
+
+not_in_nav: |
+  /brand.md

@@ -1,0 +1,27 @@
+[package]
+name = "aioasr"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Async on-device speech recognition for Python using tinyasr."
+repository = "https://github.com/AYMENJD/aioasr"
+publish = false
+include = ["/src/**/*.rs", "/examples/*.rs", "/rust-toolchain.toml"]
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+hound = "3.5"
+pyo3 = { version = "0.30", features = ["abi3-py310", "extension-module"] }
+pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
+tinyasr = { path = "vendor/tinyasr" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

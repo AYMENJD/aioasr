@@ -1,0 +1,3 @@
+water.mp3 is utterance 3000-15664-0036 of the LibriSpeech corpus by Vassil Panayotov, Daniel Povey, Guoguo Chen and
+Sanjeev Khudanpur, https://www.openslr.org/12, made from a public domain LibriVox recording. The corpus is licensed under
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The clip was converted from FLAC to MP3.

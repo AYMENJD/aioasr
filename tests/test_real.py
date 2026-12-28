@@ -1,0 +1,203 @@
+"""Speech integration tests using a single tinyasr ASR model and its VAD."""
+
+import asyncio
+import os
+import sys
+import wave
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+
+import aioasr as asr
+from aioasr import bench
+
+WAV = Path(__file__).parent / "fixtures" / "speech.wav"
+MODEL_ID = "en-es-it-pt"
+
+
+@pytest.fixture(scope="module")
+def model() -> asr.ModelFiles:
+    model_path = os.environ.get("AIOASR_TEST_ASR")
+    vad_path = os.environ.get("AIOASR_TEST_VAD")
+    if model_path and vad_path:
+        return asr.ModelFiles(model_path, vad_path)
+    if os.environ.get("AIOASR_TEST_DOWNLOAD") == "1":
+        cache = asr.ModelCache()
+        return asyncio.run(asyncio.wait_for(cache.download(MODEL_ID), 300))
+    pytest.skip("set AIOASR_TEST_ASR and AIOASR_TEST_VAD or AIOASR_TEST_DOWNLOAD=1")
+
+
+def read_pcm() -> bytes:
+    with wave.open(str(WAV), "rb") as wav:
+        return wav.readframes(wav.getnframes())
+
+
+def test_real_file_pcm_resampling_and_concurrency(model: asr.ModelFiles, tmp_path: Path) -> None:
+    pcm = read_pcm()
+    stereo = tmp_path / "stereo.wav"
+    with wave.open(str(stereo), "wb") as wav:
+        wav.setparams((2, 2, 32_000, 0, "NONE", ""))
+        wav.writeframes(b"".join(pcm[i : i + 2] * 4 for i in range(0, len(pcm), 2)))
+
+    async def scenario() -> None:
+        async with asr.open(model, language="en", workers=2, max_pending=2) as speech:
+            assert speech.languages == ("en", "es", "it", "pt")
+            assert speech.chunk_ms > 0
+            wav_result, pcm_result, stereo_result = await asyncio.gather(
+                speech.recognize(WAV),
+                speech.recognize(asr.PCM(pcm, format=asr.PCMFormat(16_000))),
+                speech.recognize(stereo),
+            )
+            assert "quiet library opens early" in wav_result.text.lower()
+            assert "before the rain began" in wav_result.text.lower()
+            assert wav_result == pcm_result
+            assert stereo_result.text == wav_result.text
+            assert wav_result.language == "en"
+            assert wav_result.duration == pytest.approx(5.3)
+            assert [word.start for word in wav_result.words] == sorted(
+                word.start for word in wav_result.words
+            )
+            assert wav_result.to_srt()
+            assert wav_result.to_vtt().startswith("WEBVTT\n")
+            async with speech.segments(WAV) as parts:
+                assert (await anext(parts)).words
+            with pytest.raises(asr.AudioError):
+                await speech.text(asr.PCM(b"x", format=asr.PCMFormat(16_000)))
+            with pytest.raises(asr.AudioError):
+                await speech.text(tmp_path / "missing.wav")
+            with pytest.raises(asr.LanguageError):
+                await speech.text(WAV, language="xx")
+            assert await speech.text(WAV) == wav_result.text
+        with pytest.raises(asr.ClosedError):
+            await speech.text(WAV)
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_real_live_iteration_manual_flush_and_cancellation(model: asr.ModelFiles) -> None:
+    pcm = read_pcm()
+    layout = asr.PCMFormat(16_000)
+
+    async def chunks() -> AsyncIterator[bytes]:
+        for offset in range(0, len(pcm), 3200):
+            yield pcm[offset : offset + 3200]
+
+    async def scenario() -> None:
+        async with asr.open(model, language="en", max_pending=1) as speech:
+            events = [event async for event in speech.stream(chunks(), format=layout)]
+            assert any(isinstance(event, asr.Partial) and event.text for event in events)
+            final = " ".join(event.text for event in events if isinstance(event, asr.Final))
+            assert "quiet library" in final.lower()
+
+            async with speech.session(format=layout) as session:
+                manual = []
+                for offset in range(0, len(pcm), 6400):
+                    manual.extend(await session.send(pcm[offset : offset + 6400]))
+                manual.extend(await session.finish())
+                assert "quiet library" in " ".join(
+                    event.text.lower() for event in manual if isinstance(event, asr.Final)
+                )
+                assert await session.finish() == ()
+                with pytest.raises(asr.SessionClosedError):
+                    await session.send(b"")
+
+            started = asyncio.Event()
+
+            async def blocked() -> AsyncIterator[bytes]:
+                started.set()
+                await asyncio.Future[None]()
+                yield b""
+
+            async def consume() -> None:
+                async with speech.stream(blocked(), format=layout) as stream:
+                    await anext(stream)
+
+            task = asyncio.create_task(consume())
+            await started.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert "quiet library" in (await speech.text(WAV)).lower()
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_real_concurrent_sessions_and_files(model: asr.ModelFiles) -> None:
+    pcm = read_pcm()
+    layout = asr.PCMFormat(16_000)
+
+    async def listen(speech: asr.Recognizer) -> str:
+        text = []
+        async with speech.session(format=layout) as session:
+            for offset in range(0, len(pcm), 3200):
+                text.extend(await session.send(pcm[offset : offset + 3200]))
+            text.extend(await session.finish())
+        return " ".join(event.text for event in text if isinstance(event, asr.Final))
+
+    async def scenario() -> None:
+        async with asr.open(model, language="en", workers=2) as speech:
+            assert 1 <= speech.threads <= 4
+            alone = await speech.text(WAV)
+            *files, first, second, third = await asyncio.gather(
+                *(speech.text(WAV) for _ in range(8)), *(listen(speech) for _ in range(3))
+            )
+            assert set(files) == {alone}
+            for text in (first, second, third):
+                assert "quiet library" in text.lower()
+
+    asyncio.run(asyncio.wait_for(scenario(), 120))
+
+
+def test_real_close_with_work_in_flight(model: asr.ModelFiles) -> None:
+    async def scenario() -> None:
+        async with asr.open(model, language="en") as speech:
+            tasks = [asyncio.create_task(speech.text(WAV)) for _ in range(20)]
+            await asyncio.sleep(0.05)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        assert all(isinstance(result, (str, asr.ClosedError)) for result in results)
+        assert any(isinstance(result, asr.ClosedError) for result in results)
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
+def test_real_memory_returns_after_close(model: asr.ModelFiles) -> None:
+    def resident() -> float:
+        pages = int(Path("/proc/self/statm").read_text().split()[1])
+        return pages * os.sysconf("SC_PAGE_SIZE") / 1e6
+
+    async def cycle() -> None:
+        async with asr.open(model, language="en", workers=4, threads=1) as speech:
+            await asyncio.gather(*(speech.text(WAV) for _ in range(4)))
+
+    async def scenario() -> None:
+        for _ in range(3):
+            await cycle()
+        before = resident()
+        for _ in range(10):
+            await cycle()
+        # One loaded model is about 50 MB, so a single one left behind fails.
+        assert resident() - before < 30
+
+    asyncio.run(asyncio.wait_for(scenario(), 120))
+
+
+def test_real_benchmark_report(model: asr.ModelFiles) -> None:
+    report = asyncio.run(asyncio.wait_for(bench.run(WAV, model, "en", runs=1, workers=2), 300))
+    assert report.one_thread > 0 and report.parallel > 0
+    assert report.audio >= 60
+    assert report.first_text is not None
+    assert report.memory_mb is None or report.memory_mb > 30
+    assert "real time" in report.markdown()
+
+
+@pytest.mark.skipif(
+    os.environ.get("AIOASR_TEST_DOWNLOAD") != "1", reason="requires the catalog cache"
+)
+def test_real_catalog_shortcut(model: asr.ModelFiles) -> None:
+    async def scenario() -> None:
+        text = await asr.text(WAV, language="en", download=False)
+        assert "quiet library" in text.lower()
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
