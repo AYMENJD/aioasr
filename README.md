@@ -32,6 +32,7 @@ asyncio.run(main())
 - **Live**: Show text while someone is still speaking, corrected as more is heard
 - **73 languages**: Name one, or let it be detected
 - **Timed**: Every word has its time, and `to_srt()` and `to_vtt()` write subtitles
+- **Command line**: `aioasr talk.mp4 -l en -o talk.srt` works without writing Python
 - **Asynchronous**: Your event loop stays free, and one model serves many recordings at once
 - **Well-typed**: Complete type information, so your editor can help you
 - **Runs on old processors**: Has its own code for AVX2, AVX, SSSE3 and ARM, and picks it when it loads
@@ -85,6 +86,16 @@ Path("talk.srt").write_text(talk.to_srt(), encoding="utf-8")
 
 Read the [quickstart](https://aioasr.pages.dev/getting-started/quickstart/) and the [guides](https://aioasr.pages.dev/guides/) for more.
 
+## Command line
+
+```bash
+aioasr talk.wav -l en               # Print the text
+aioasr talk.mp4 -l en -o talk.srt   # Write subtitles
+aioasr *.mp3 -l en -o texts/ -w 4   # Many files, four at once
+```
+
+Everything but WAV needs [ffmpeg](https://ffmpeg.org/download.html). [Command line](https://aioasr.pages.dev/guides/command-line/) lists all options.
+
 ## Speed
 
 | Setup                           | Speed |
@@ -98,7 +109,7 @@ Read the [quickstart](https://aioasr.pages.dev/getting-started/quickstart/) and 
 Measured on a laptop with an Intel Core i5-12450H. `10x` means that ten minutes of speech take one minute. Measure yours:
 
 ```bash
-python -m aioasr.bench speech.wav --language en
+aioasr bench speech.wav --language en
 ```
 
 [Performance](https://aioasr.pages.dev/guides/performance/) explains the numbers.

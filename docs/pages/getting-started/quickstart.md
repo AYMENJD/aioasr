@@ -25,6 +25,9 @@ The first run downloads the English model, about 32 MB, and [keeps it on your di
 
 `language` is a code such as `en`, `ar` or `ja`. [Languages](../guides/languages.md) lists all {{ languages }}. If you leave it out, the language is detected first, with one more small model.
 
+!!! tip "Without Python"
+    `aioasr talk.wav --language en` does the same in the terminal. [Command line](../guides/command-line.md) has the rest.
+
 ## Get more than the text
 
 `recognize()` also returns the time of every word:

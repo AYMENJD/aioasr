@@ -68,6 +68,7 @@ nav:
           - Files: guides/files.md
           - Subtitles: guides/subtitles.md
           - Many recordings: guides/workers.md
+          - Command line: guides/command-line.md
       - Live:
           - Live audio: guides/live.md
           - Web page: guides/web.md

@@ -1,4 +1,4 @@
-"""Measure aioasr on this machine: `python -m aioasr.bench speech.wav --language en`."""
+"""Measure aioasr on this machine: `aioasr bench speech.wav --language en`."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import statistics
 import sys
 import tempfile
 import wave
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
@@ -258,11 +259,11 @@ async def run(
     )
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None, prog: str = "python -m aioasr.bench") -> None:
     """Command line entry point."""
-    parser = argparse.ArgumentParser(prog="python -m aioasr.bench", description=__doc__)
+    parser = argparse.ArgumentParser(prog=prog, description="Measure aioasr on this machine.")
     parser.add_argument("audio", type=Path, help="16-bit PCM WAV with speech")
-    parser.add_argument("--language", help="language to decode, such as en")
+    parser.add_argument("-l", "--language", help="language to decode, such as en")
     parser.add_argument("--model", help="catalog model ID (default: chosen by --language)")
     parser.add_argument("--asr", type=Path, help="local recognizer file, with --vad")
     parser.add_argument("--vad", type=Path, help="local voice detection file, with --asr")
@@ -271,7 +272,7 @@ def main() -> None:
     form = parser.add_mutually_exclusive_group()
     form.add_argument("--json", action="store_true")
     form.add_argument("--markdown", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (args.asr is None) != (args.vad is None):
         parser.error("--asr and --vad go together")
     if args.runs < 1 or (args.workers is not None and not 1 <= args.workers <= 64):

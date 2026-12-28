@@ -49,6 +49,9 @@ Source = "https://github.com/AYMENJD/aioasr"
 Tracker = "https://github.com/AYMENJD/aioasr/issues"
 Documentation = "https://aioasr.pages.dev"
 
+[project.scripts]
+aioasr = "aioasr.__main__:main"
+
 [dependency-groups]
 test = ["pytest>=8"]
 docs = ["griffe>=2", "properdocs", "pygments", "pymdown-extensions"]

@@ -51,7 +51,10 @@ RECORDINGS = (
     ("Audiobook", 10 * 60 * 60),
 )
 BOARD = (
-    (("Text from a file", "getting-started/quickstart/"),),
+    (
+        ("Text from a file", "getting-started/quickstart/"),
+        ("Text in the terminal", "guides/command-line/"),
+    ),
     (("Subtitles for a video", "guides/subtitles/"), ("MP3, M4A and video files", "guides/files/")),
     (("Live captions", "guides/live/"), ("A web page with a microphone", "guides/web/")),
     (("A bot for voice messages", "guides/recipes/"), ("A queue of recordings", "guides/workers/")),

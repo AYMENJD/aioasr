@@ -68,6 +68,13 @@ for model in asr.ModelCache().list():
 
 Download on a machine with a network:
 
+```bash
+aioasr download en --cache models
+aioasr download --detect --cache models  # Only to detect languages
+```
+
+Or in Python:
+
 ```python
 cache = asr.ModelCache("models")
 await cache.download("en-es-it-pt")

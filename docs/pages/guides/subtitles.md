@@ -30,6 +30,8 @@ at a distance of half
 a mile, or even more,
 ```
 
+In the terminal, `aioasr talk.mp4 -l en -o talk.srt` does it in [one command](command-line.md).
+
 ## Length
 
 Long speech is divided where a sentence ends, at a pause or behind a comma. The two lines of a cue get a similar length. Three options set the limits:

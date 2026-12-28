@@ -13,6 +13,7 @@ Each guide covers one job and can be read on its own.
 | [Files](files.md) | Recognize WAV, MP3, M4A and video files, or sound that is already in memory. |
 | [Subtitles](subtitles.md) | Write SRT and WebVTT files with readable lines. |
 | [Many recordings](workers.md) | Decode several files at once and work through a queue. |
+| [Command line](command-line.md) | Get text and subtitles in the terminal, without writing Python. |
 
 ## Live
 

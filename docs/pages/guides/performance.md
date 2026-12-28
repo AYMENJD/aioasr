@@ -15,7 +15,7 @@ These numbers are from {{ machine }}, with the model `en-es-it-pt` and the defau
 The benchmark is part of the package. It needs a 16-bit WAV file with speech, repeats it to a minute and prints a report:
 
 ```bash
-python -m aioasr.bench speech.wav --language en
+aioasr bench speech.wav --language en
 ```
 
 ```text

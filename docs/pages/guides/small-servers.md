@@ -49,8 +49,7 @@ FROM python:3.13-slim
 RUN {{ install }}
 
 # Put the model into the image, so a new container starts at once
-RUN python -c "import asyncio, aioasr as asr; \
-    asyncio.run(asr.ModelCache().download('en-es-it-pt'))"
+RUN aioasr download en
 
 COPY app.py .
 CMD ["python", "app.py"]

@@ -13,19 +13,6 @@ import aioasr as asr
 from aioasr import bench
 
 WAV = Path(__file__).parent / "fixtures" / "speech.wav"
-MODEL_ID = "en-es-it-pt"
-
-
-@pytest.fixture(scope="module")
-def model() -> asr.ModelFiles:
-    model_path = os.environ.get("AIOASR_TEST_ASR")
-    vad_path = os.environ.get("AIOASR_TEST_VAD")
-    if model_path and vad_path:
-        return asr.ModelFiles(model_path, vad_path)
-    if os.environ.get("AIOASR_TEST_DOWNLOAD") == "1":
-        cache = asr.ModelCache()
-        return asyncio.run(asyncio.wait_for(cache.download(MODEL_ID), 300))
-    pytest.skip("set AIOASR_TEST_ASR and AIOASR_TEST_VAD or AIOASR_TEST_DOWNLOAD=1")
 
 
 def read_pcm() -> bytes:
