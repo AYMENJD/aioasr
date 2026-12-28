@@ -89,3 +89,4 @@ select = ["E", "F", "I", "UP", "B", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "docs/hooks/*" = ["E501"]
+"examples/*" = ["I001"] # aioasr is a third-party package for the reader
