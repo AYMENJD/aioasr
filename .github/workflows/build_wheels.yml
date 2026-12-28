@@ -66,9 +66,14 @@ jobs:
             fi
           fi
 
+  test:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    uses: ./.github/workflows/tests.yml
+
   build:
     name: ${{ matrix.name }}
-    needs: prepare
+    needs: [prepare, test]
     if: needs.prepare.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -148,7 +153,7 @@ jobs:
           if-no-files-found: error
 
   sdist:
-    needs: prepare
+    needs: [prepare, test]
     if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:

@@ -6,7 +6,6 @@
 [![Version](https://img.shields.io/pypi/v/aioasr?style=flat&labelColor=21101a&color=ff5c7a&logo=pypi&logoColor=white)](https://pypi.org/project/aioasr)
 [![Python versions](https://img.shields.io/pypi/pyversions/aioasr?style=flat&labelColor=21101a&color=ff5c7a&logo=python&logoColor=white&label=Python)](https://pypi.org/project/aioasr)
 [![Downloads](https://img.shields.io/pepy/dt/aioasr?style=flat&labelColor=21101a&color=ff5c7a&logo=pypi&logoColor=white)](https://pypi.org/project/aioasr)
-[![Tests](https://img.shields.io/github/actions/workflow/status/AYMENJD/aioasr/tests.yml?branch=main&style=flat&labelColor=21101a&logo=github&logoColor=white&label=Tests)](https://github.com/AYMENJD/aioasr/actions/workflows/tests.yml)
 [![Documentation](https://img.shields.io/badge/Documentation-ff5c7a?style=flat)](https://aioasr.pages.dev)
 
 </div>
