@@ -56,7 +56,9 @@ import aioasr as asr
 
 
 async def main():
-    talk = await asr.recognize("talk.wav", language="en")
+    # Load the model once and use it for all your recordings
+    async with asr.open(language="en") as speech:
+        talk = await speech.recognize("talk.wav")
 
     print(talk.text)
 
@@ -88,6 +90,8 @@ roar of the water rushing from the rock
 
 The first run downloads the model of your language, about 30 to 40 MB, and [keeps it on your disk](https://aioasr.pages.dev/guides/models/).
 
+> Only one recording? `await asr.text("talk.wav", language="en")` does it in one line. It loads the model on every call, so in a bot or a server keep one `asr.open()` for the whole program, like the bot below.
+
 ## Telegram bot
 
 This bot answers every voice message with its text. It uses [Pytdbot](https://github.com/pytdbot/client), which you install with `pip install "pytdbot[tdjson]"`, and ffmpeg:
@@ -106,6 +110,9 @@ client = Client(
     database_encryption_key="1234voicebot$",
 )
 
+# Loaded once, with the first voice message, and shared by all chats
+speech = asr.open(language="en", workers=2)
+
 
 async def decode(path: str) -> asr.PCM:
     # Voice messages are OGG files, ffmpeg turns them into plain samples
@@ -118,27 +125,21 @@ async def decode(path: str) -> asr.PCM:
     return asr.PCM(samples, format=asr.PCMFormat(16_000))
 
 
-async def main():
-    # The model is loaded once and shared by all chats
-    async with asr.open(language="en", workers=2) as speech:
+@client.on_message()
+async def write_down(c: Client, message: types.Message):
+    if not isinstance(message.content, types.MessageVoiceNote):
+        return
 
-        @client.on_message()
-        async def write_down(c: Client, message: types.Message):
-            if not isinstance(message.content, types.MessageVoiceNote):
-                return
+    async with message.action("typing"):
+        file = await message.download()
+        if not file:  # An error from Telegram
+            return
+        text = await speech.text(await decode(file.path))
 
-            async with message.action("typing"):
-                file = await message.download()
-                if not file:  # An error from Telegram
-                    return
-                text = await speech.text(await decode(file.path))
-
-            await message.reply_text(text[:4096] or "I can't hear anyone in there 🤔")
-
-        await client.run()
+    await message.reply_text(text[:4096] or "I can't hear anyone in there 🤔")
 
 
-asyncio.run(main())
+asyncio.run(client.run())
 ```
 
 ## More examples

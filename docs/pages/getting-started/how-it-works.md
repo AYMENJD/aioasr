@@ -37,7 +37,7 @@ A worker decodes one recording at a time. All workers read the same copy of the 
 
 - The model, once per `open()`.
 - The state of each recording that is being decoded. Files are read in small pieces, so an hour needs no more than a minute.
-- Nothing after the block ends. The memory goes back to the system.
+- Nothing after the block ends or after `aclose()`. The memory goes back to the system.
 
 ## Built on tinyasr
 

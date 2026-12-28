@@ -45,7 +45,7 @@ INFO:aioasr:Downloading en-es-it-pt (32.2 MB) to /home/me/.cache/aioasr
 | --- | --- | --- |
 | Speech, such as `en-es-it-pt` | 30 to 40 MB | The first time you use one of its languages |
 | `silero_vad`, which finds where someone speaks | 2 MB | With the first speech model |
-| `tinylid`, which detects the language | 4 MB | When you leave `language` out, or call `download_lid()` |
+| `tinylid`, which detects the language | 4 MB | When you call `text()` or `recognize()` without `language`, or `download_lid()` |
 | `tinypar`, which makes paragraphs | 0.7 MB | Only with `paragraphs=True` |
 
 ## Choose a model

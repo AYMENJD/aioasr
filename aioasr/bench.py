@@ -17,6 +17,7 @@ from pathlib import Path
 from time import perf_counter
 
 from . import _native
+from . import open as open_model
 from ._engine import Recognizer
 from ._models import ModelCache, ModelFiles, _model_for
 from ._types import Final, Partial, PCMFormat
@@ -210,7 +211,7 @@ async def run(
             target.writeframes(pcm)
 
         start = perf_counter()
-        engine = await Recognizer.load(model, language=language, threads=1)
+        engine = await open_model(model, language=language, threads=1)
         load = perf_counter() - start
         try:
             one = await _speed(engine, path, seconds, runs)
@@ -219,7 +220,7 @@ async def run(
         finally:
             await engine.aclose()
 
-        engine = await Recognizer.load(model, language=language)
+        engine = await open_model(model, language=language)
         try:
             stop = asyncio.Event()
             timer = asyncio.create_task(_loop_delay(stop))
@@ -231,7 +232,7 @@ async def run(
             await engine.aclose()
         memory = _peak_memory()
 
-        engine = await Recognizer.load(model, language=language, workers=workers, threads=1)
+        engine = await open_model(model, language=language, workers=workers, threads=1)
         try:
             start = perf_counter()
             await asyncio.gather(*(engine.recognize(path) for _ in range(workers)))

@@ -5,7 +5,9 @@ import aioasr as asr
 
 
 async def main():
-    talk = await asr.recognize("talk.wav", language="en")
+    # Load the model once and use it for all your recordings
+    async with asr.open(language="en") as speech:
+        talk = await speech.recognize("talk.wav")
 
     print(talk.text)
 

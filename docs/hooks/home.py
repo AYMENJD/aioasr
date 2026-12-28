@@ -187,7 +187,7 @@ def languages():
         for code, name, _, _ in data
     )
     return (
-        '<div class="editor"><label class="editor-line"><span class="k">await</span> asr.text(<span class="s">"clip.wav"</span>, '
+        '<div class="editor"><label class="editor-line">asr.open('
         'language=<span class="s">"</span><input type="text" value="ar" spellcheck="false" autocomplete="off" '
         'autocapitalize="off" aria-label="Type a language or its code" size="9"><span class="s">"</span>)</label>'
         f'<ul class="complete" aria-label="Languages">{items}</ul>'

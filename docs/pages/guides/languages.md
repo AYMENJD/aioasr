@@ -7,7 +7,8 @@ description: All languages of aioasr with their codes and models, how to detect 
 `language` picks the model:
 
 ```python
-await asr.text("clip.wav", language="ar")
+async with asr.open(language="ar") as speech:
+    print(await speech.text("clip.wav"))
 ```
 
 aioasr knows {{ languages }} languages with {{ models }} models. Languages that share a model also share its download. [Models](models.md) explains where the files come from and where they are kept.
@@ -29,14 +30,14 @@ Some languages can be written in more than one way. Add the script to the code:
 
 ## Detect the language
 
-Leave `language` out, and it is detected before the text is written:
+For a single recording, leave `language` out of `asr.recognize()` or `asr.text()`, and it is detected before the text is written:
 
 ```python
 talk = await asr.recognize("clip.wav")
 print(talk.language, talk.text)
 ```
 
-This downloads one more model of 4 MB. If the language is not clear, you get [`LanguageDetectionError`](../reference/errors.md#languagedetectionerror) in place of a wrong text.
+This downloads one more model of 4 MB. `asr.recognize()` loads the models on every call, so in a bot or a server use `detect_language()` as shown below. If the language is not clear, you get [`LanguageDetectionError`](../reference/errors.md#languagedetectionerror) in place of a wrong text.
 
 If you know which languages are possible, say so. The answer is then faster and more often right:
 

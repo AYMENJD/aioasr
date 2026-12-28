@@ -1,13 +1,13 @@
 ---
-description: The functions that recognize one recording, and the one that keeps a model loaded.
+description: The function that loads a model for many recordings, and shortcuts for a single one.
 ---
 
 # Recognition
 
-Call these with `await`, or `open()` with `async with`.
+`open()` works on its own, with `await` and with `async with`. The shortcuts need `await`.
+
+::: open
 
 ::: text
 
 ::: recognize
-
-::: open

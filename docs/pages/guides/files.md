@@ -5,7 +5,8 @@ description: Recognize WAV files, convert MP3, M4A, OGG and video with ffmpeg, p
 # Files
 
 ```python
-talk = await asr.recognize("talk.wav", language="en")
+async with asr.open(language="en") as speech:
+    talk = await speech.recognize("talk.wav")
 ```
 
 WAV files can have any sample rate from 8 to 192 kHz, any number of channels up to 32, and 8, 16, 24 or 32-bit samples. Channels are mixed into one.
@@ -37,7 +38,8 @@ async def decode(path: str) -> asr.PCM:
 
 
 async def main():
-    print(await asr.text(await decode("talk.mp3"), language="en"))
+    async with asr.open(language="en") as speech:
+        print(await speech.text(await decode("talk.mp3")))
 
 
 asyncio.run(main())
@@ -54,7 +56,7 @@ An hour takes about 115 MB in memory this way. For very long recordings, let ffm
 
 ```python
 sound = asr.PCM(samples, format=asr.PCMFormat(44_100, channels=2))
-talk = await asr.recognize(sound, language="en")
+talk = await speech.recognize(sound)
 ```
 
 `samples` is `bytes`, `bytearray` or `memoryview`. A NumPy array works through its bytes:

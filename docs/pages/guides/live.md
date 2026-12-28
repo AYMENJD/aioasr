@@ -79,6 +79,24 @@ async with speech.session(format=FORMAT) as session:
 
 `finish()` tells the engine that no more audio comes. Without it the last words are lost.
 
+If your framework calls one function for each event, keep the session and leave out the block:
+
+```python
+class Call:
+    def on_open(self):
+        self.session = speech.session(format=FORMAT)
+
+    async def on_audio(self, chunk):
+        for event in await self.session.send(chunk):
+            show(event)
+
+    async def on_close(self):
+        for event in await self.session.finish():
+            show(event)
+```
+
+It starts with the first `send()` and ends with `finish()`. To stop without the last words, call `aclose()`.
+
 Chunks can have any length. 100 ms is a good size: smaller ones cost more work, larger ones delay the text.
 
 ## Several speakers

@@ -14,9 +14,9 @@ import aioasr as asr
 
 | Name | What it does |
 | --- | --- |
-| [`text()`](recognition.md#text) | One recording, only the text |
-| [`recognize()`](recognition.md#recognize) | One recording, with word times and subtitles |
 | [`open()`](recognition.md#open) | Load a model for many recordings and live audio |
+| [`text()`](recognition.md#text) | Shortcut for a single recording, only the text |
+| [`recognize()`](recognition.md#recognize) | Shortcut for a single recording, with word times and subtitles |
 
 ## Classes
 

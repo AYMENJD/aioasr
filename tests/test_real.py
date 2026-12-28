@@ -148,6 +148,85 @@ def test_real_close_with_work_in_flight(model: asr.ModelFiles) -> None:
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
 
+def test_real_open_without_a_block(model: asr.ModelFiles) -> None:
+    pcm = read_pcm()
+    layout = asr.PCMFormat(16_000)
+    speech = asr.open(model, language="en")  # No event loop runs yet
+    with pytest.raises(asr.ASRError, match="not loaded"):
+        _ = speech.languages
+
+    async def first_use() -> list[str]:
+        return await asyncio.gather(*(speech.text(WAV) for _ in range(4)))
+
+    async def live() -> str:
+        session = speech.session(format=layout)
+        events = [*await session.send(pcm), *await session.finish()]
+        with pytest.raises(asr.SessionClosedError):
+            await session.send(pcm)
+        assert await session.finish() == ()
+
+        stopped = await speech.session(format=layout)
+        assert stopped.language == "en"
+        task = asyncio.create_task(stopped.send(pcm))
+        await asyncio.sleep(0.01)
+        await stopped.aclose()
+        with pytest.raises(asr.ASRError):
+            await task
+        return " ".join(event.text for event in events if isinstance(event, asr.Final))
+
+    # Each run has its own event loop, and the model stays loaded.
+    texts = asyncio.run(asyncio.wait_for(first_use(), 30))
+    engine = speech._engine
+    assert len(set(texts)) == 1 and "quiet library" in texts[0].lower()
+    assert "quiet library" in asyncio.run(asyncio.wait_for(live(), 30)).lower()
+    assert speech._engine is engine
+
+    async def close() -> None:
+        assert await speech is speech
+        await speech.aclose()
+        await speech.aclose()
+        with pytest.raises(asr.ClosedError):
+            await speech.text(WAV)
+
+    asyncio.run(asyncio.wait_for(close(), 30))
+
+
+def test_real_cancel_and_close_while_loading(model: asr.ModelFiles) -> None:
+    async def scenario() -> None:
+        speech = asr.open(model, language="en")
+        one, other = (asyncio.create_task(speech.text(WAV)) for _ in range(2))
+        await asyncio.sleep(0.01)
+        one.cancel()
+        assert "quiet library" in (await other).lower()  # Still gets its model
+        assert one.cancelled()
+        await speech.aclose()
+
+        speech = asr.open(model, language="en")
+        task = asyncio.create_task(speech.text(WAV))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert speech._engine is None and speech._loading is None
+        assert "quiet library" in (await speech.text(WAV)).lower()  # Loads again
+        await speech.aclose()
+
+        speech = asr.open(model, language="en")
+        task = asyncio.create_task(speech.text(WAV))
+        await asyncio.sleep(0.01)
+        await speech.aclose()
+        with pytest.raises(asr.ClosedError):
+            await task
+        assert speech._engine is None
+
+        missing = asr.open(asr.ModelFiles("missing.tzf", model.vad), language="en")
+        for _ in range(2):  # The second call tries again
+            with pytest.raises(asr.ModelError):
+                await missing.text(WAV)
+
+    asyncio.run(asyncio.wait_for(scenario(), 60))
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
 def test_real_memory_returns_after_close(model: asr.ModelFiles) -> None:
     def resident() -> float:

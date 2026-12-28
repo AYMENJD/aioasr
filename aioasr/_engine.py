@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
-from collections.abc import AsyncGenerator, AsyncIterable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterable, Generator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from . import _native
 from ._errors import (
@@ -159,18 +159,66 @@ class Stream(Generic[T]):
 
 
 class Session:
-    """A live recording that you feed yourself. `Recognizer.session` opens it."""
+    """A live recording that you feed yourself. `Recognizer.session` makes it.
+
+    Use it with `async with`, or keep it and call `finish` or `aclose` at the end.
+    `format` is the layout of the samples.
+    """
 
     def __init__(
-        self, job: _native.Job, language: str, layout: PCMFormat, options: LiveOptions
+        self,
+        context: AbstractAsyncContextManager[tuple[_native.Job, Reply]],
+        layout: PCMFormat,
+        options: LiveOptions,
     ) -> None:
-        self._job = job
-        self.language = language
         self.format = layout
+        self._context = context
         self._options = options
+        self._job: _native.Job | None = None
+        self._language: str | None = None
         self._closed = False
         self._finished = False
         self._lock = asyncio.Lock()
+
+    def __await__(self) -> Generator[Any, None, Session]:
+        return self.__aenter__().__await__()
+
+    async def __aenter__(self) -> Session:
+        async with self._lock:
+            await self._start()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        await self.aclose()
+
+    @property
+    def language(self) -> str | None:
+        """Language of the speaker, or `None` before the session has started."""
+        return self._language
+
+    async def _start(self) -> _native.Job:
+        if self._closed or self._finished:
+            raise SessionClosedError("live session finished or closed")
+        if self._job is None:
+            try:
+                self._job, reply = await self._context.__aenter__()
+            except BaseException:
+                self._closed = True
+                raise
+            self._language = reply[0]
+            if self._closed:  # By another task, while this one was starting
+                raise SessionClosedError("live session closed")
+        return self._job
+
+    async def _release(self) -> None:
+        if self._job is not None:
+            self._job = None
+            await self._context.__aexit__(None, None, None)
 
     async def send(self, data: PCMBytes) -> tuple[Event, ...]:
         """Send the next samples and return what changed in the text.
@@ -181,92 +229,61 @@ class Session:
             data: Whole frames in the format of the session, of any length.
         """
         async with self._lock:
-            if self._closed or self._finished:
-                raise SessionClosedError("live session finished or closed")
+            job = await self._start()
             events: list[Event] = []
             try:
                 for block in _blocks(data, self.format, 0.25):
-                    reply = await _call(self._job.push(block))
+                    reply = await _call(job.push(block))
                     events.extend(_events(reply[4], self._options))
             except (asyncio.CancelledError, ClosedError):
                 self._closed = True
-                self._job.abort()
+                await self._release()
                 raise
             return tuple(events)
 
     async def finish(self) -> tuple[Event, ...]:
-        """Say that no more audio comes, and return the last text."""
+        """Say that no more audio comes, and return the last text. This ends the session."""
         async with self._lock:
-            if self._closed:
-                raise SessionClosedError("live session closed")
             if self._finished:
                 return ()
+            job = await self._start()
             try:
-                reply = await _call(self._job.finish())
-            except (asyncio.CancelledError, ClosedError):
+                reply = await _call(job.finish())
+                self._finished = True
+            except BaseException:
                 self._closed = True
-                self._job.abort()
                 raise
-            self._finished = True
+            finally:
+                await self._release()
             return _events(reply[4], self._options)
 
     async def aclose(self) -> None:
         """Stop without waiting for the last text."""
         self._closed = True
-        await _cleanup(self._job.close())
+        if self._job is not None:
+            self._job.abort()  # Ends a call that still runs, which holds the lock
+        async with self._lock:
+            await self._release()
 
 
 class Recognizer:
-    """A loaded model. Get one from `open`, or from `Recognizer.load` to close it yourself.
+    """A model that is loaded once and used for many recordings. `open` makes it.
 
-    Many tasks can use it at the same time, on the event loop that opened it. `languages`
-    has the codes it knows and `threads` the number of threads per worker.
+    It loads on first use. `await` it to load it earlier, or use `async with` to load it now
+    and close it at the end of the block. Many tasks can use it at the same time.
     """
 
     def __init__(
         self,
-        engine: _native.Engine,
+        model: ModelFiles | str | None,
         language: str | None,
-        identifier: _native.Identifier | None,
+        download: bool,
+        cache: ModelCache | None,
+        lid: PathInput | None,
+        workers: int,
+        threads: int | None,
+        max_pending: int,
     ) -> None:
-        self._engine = engine
-        self._language = language
-        self._identifier = identifier
-        self._loop = asyncio.get_running_loop()
-        self._closed = False
-        self._close_task: asyncio.Future[None] | None = None
-        self._slots = asyncio.Semaphore(128)
-        self.languages = tuple(engine.languages)
-        self.chunk_ms = engine.chunk_ms
-        self.threads = engine.threads
-
-    @classmethod
-    async def load(
-        cls,
-        model: ModelFiles | str | None = None,
-        *,
-        language: str | None = None,
-        download: bool = True,
-        cache: ModelCache | None = None,
-        lid: PathInput | None = None,
-        workers: int = 1,
-        threads: int | None = None,
-        max_pending: int = 16,
-    ) -> Recognizer:
-        """Load a model without a block, for programs with a start and a stop function.
-
-        It takes what `open` takes. Call `Recognizer.aclose` when you are done.
-
-        Args:
-            model: ID of a catalog model, or `ModelFiles`.
-            language: Language of the recordings.
-            download: Allow downloads.
-            cache: Where models are kept.
-            lid: Path of the language identification model.
-            workers: Recordings decoded at the same time.
-            threads: Threads that speed up each of them.
-            max_pending: Pieces of audio that may wait for a worker.
-        """
         for key, value, maximum in (
             ("workers", workers, 64),
             ("threads", threads, 128),
@@ -280,14 +297,113 @@ class Recognizer:
             if language is None:
                 raise LanguageError("pass language= or specify a model")
             model = _model_for(language).id
+        self._model = model
+        self._language = language
+        self._download = download
+        self._cache = cache
+        self._lid = lid
+        self._limits = (workers, threads, max_pending)
+        self._engine: _native.Engine | None = None
+        self._identifier: _native.Identifier | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._loading: asyncio.Task[None] | None = None
+        self._waiting = 0
+        self._closed = False
+        self._close_task: asyncio.Future[None] | None = None
+        self._slots = asyncio.Semaphore(128)
+
+    def __await__(self) -> Generator[Any, None, Recognizer]:
+        return self._opened().__await__()
+
+    async def _opened(self) -> Recognizer:
+        await self._ready()
+        return self
+
+    async def __aenter__(self) -> Recognizer:
+        try:
+            await self._ready()
+        except BaseException:
+            await self.aclose()
+            raise
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        await self.aclose()
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        """Codes of the languages that the loaded model knows."""
+        return tuple(self._loaded().languages)
+
+    @property
+    def chunk_ms(self) -> int:
+        """Length of the pieces in which the loaded model hears live audio."""
+        return self._loaded().chunk_ms
+
+    @property
+    def threads(self) -> int:
+        """Threads for each worker."""
+        return self._loaded().threads
+
+    def _loaded(self) -> _native.Engine:
+        if self._engine is None:
+            raise ASRError("the model is not loaded yet, await the recognizer first")
+        return self._engine
+
+    def _check(self) -> None:
+        if self._closed:
+            raise ClosedError("recognizer closed")
+        self._bind()
+
+    def _bind(self) -> None:
+        loop = asyncio.get_running_loop()
+        if self._loop is loop:
+            return
+        if self._loop is not None and not self._loop.is_closed():
+            raise RuntimeError("use the recognizer on the event loop that opened it")
+        self._loop = loop
+        # These may belong to the old loop
+        self._loading = None
+        self._slots = asyncio.Semaphore(128)
+
+    async def _ready(self) -> _native.Engine:
+        """Load the model, once for all tasks that ask for it at the same time."""
+        self._check()
+        if self._engine is not None:
+            return self._engine
+        if self._loading is None or self._loading.done():
+            self._loading = asyncio.create_task(self._load())
+            self._waiting = 0
+        task = self._loading
+        self._waiting += 1
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise ClosedError("recognizer closed") from None
+            if task is self._loading:
+                self._waiting -= 1
+                if not self._waiting:  # Nobody else needs the model
+                    self._loading = None
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+            raise
+        self._check()
+        return self._loaded()
+
+    async def _load(self) -> None:
+        model = self._model
         if isinstance(model, str):
-            model = await (cache or ModelCache())._bundle(model, download)
+            model = await (self._cache or ModelCache())._bundle(model, self._download)
         with tempfile.TemporaryDirectory(prefix="aioasr-") as directory:
             asr, vad, paragraphs = await _local_files(model, Path(directory))
-            identifier = await _load_id(Path(lid), vad) if lid is not None else None
-            task = asyncio.ensure_future(
-                _call(_native.load(asr, vad, paragraphs, workers, threads, max_pending))
-            )
+            identifier = await _load_id(Path(self._lid), vad) if self._lid is not None else None
+            task = asyncio.ensure_future(_call(_native.load(asr, vad, paragraphs, *self._limits)))
             try:
                 engine = await asyncio.shield(task)
             except asyncio.CancelledError:
@@ -295,13 +411,7 @@ class Recognizer:
                 if isinstance(result[0], _native.Engine):
                     await _cleanup(result[0].close())
                 raise
-        return cls(engine, language, identifier)
-
-    def _check(self) -> None:
-        if self._closed:
-            raise ClosedError("recognizer closed")
-        if self._loop is not asyncio.get_running_loop():
-            raise RuntimeError("use the recognizer on the event loop that opened it")
+        self._engine, self._identifier = engine, identifier
 
     @asynccontextmanager
     async def _job(
@@ -313,11 +423,11 @@ class Recognizer:
         options: DecodeOptions,
         live: bool = False,
     ) -> AsyncGenerator[tuple[_native.Job, Reply], None]:
-        self._check()
+        engine = await self._ready()
         async with self._slots:
             self._check()
             try:
-                job = self._engine.job()
+                job = engine.job()
             except RuntimeError as error:
                 raise _message(error) from error
             low_cpu = isinstance(options, LiveOptions) and options.low_cpu
@@ -429,13 +539,12 @@ class Recognizer:
         """
         return (await self.recognize(source, language=language, options=options)).text
 
-    @asynccontextmanager
-    async def session(
+    def session(
         self, *, format: PCMFormat, language: str | None = None, options: LiveOptions | None = None
-    ) -> AsyncGenerator[Session, None]:
+    ) -> Session:
         """Recognize live audio that you send yourself, for example from a WebSocket.
 
-        Call `Session.finish` before the block ends to get the last words.
+        Call `Session.finish` at the end to get the last words.
 
         Args:
             format: Layout of the samples.
@@ -443,14 +552,8 @@ class Recognizer:
             options: How text is chosen, and which events are sent.
         """
         settings = options or _DEFAULT_LIVE
-        async with self._job(
-            language=language, wav=None, layout=format, options=settings, live=True
-        ) as (job, start):
-            stream = Session(job, start[0], format, settings)
-            try:
-                yield stream
-            finally:
-                stream._closed = True
+        job = self._job(language=language, wav=None, layout=format, options=settings, live=True)
+        return Session(job, format, settings)
 
     def stream(
         self,
@@ -490,18 +593,26 @@ class Recognizer:
             source: Path of a WAV file, or `PCM` in memory.
             candidates: Languages to choose from. The default is the languages of the model.
         """
-        self._check()
-        if self._identifier is None:
+        if self._lid is None:
             raise ModelError("language identification requires lid= when opening the recognizer")
+        await self._ready()
+        assert self._identifier is not None
         return await _detect(self._identifier, source, candidates or self.languages)
 
     async def aclose(self) -> None:
         """Release the model. Calls that still run end with `ClosedError`."""
         if self._close_task is None:
-            self._check()
+            self._bind()
             self._closed = True
-            self._close_task = asyncio.ensure_future(_call(self._engine.close()))
+            self._close_task = asyncio.ensure_future(self._close())
         await _cleanup(self._close_task)
+
+    async def _close(self) -> None:
+        if self._loading is not None:
+            self._loading.cancel()
+            await asyncio.gather(self._loading, return_exceptions=True)
+        if self._engine is not None:
+            await _call(self._engine.close())
 
 
 async def _load_id(path: Path, vad: Path) -> _native.Identifier:

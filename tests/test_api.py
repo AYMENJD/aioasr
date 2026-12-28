@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import gzip
 import hashlib
-import inspect
 import os
 import shutil
 from pathlib import Path
@@ -80,7 +79,7 @@ def test_invalid_limits() -> None:
     files = asr.ModelFiles("missing.tzf", "missing.onnx")
     for limits in ({"workers": 0}, {"threads": 0}, {"threads": 1.5}, {"max_pending": 5000}):
         with pytest.raises(ValueError, match=next(iter(limits))):
-            asyncio.run(asr.Recognizer.load(files, **limits))
+            asr.open(files, **limits)
 
 
 def test_engine_reports_its_kernels() -> None:
@@ -91,7 +90,7 @@ def test_engine_reports_its_kernels() -> None:
 
 
 def test_public_annotations_resolve_at_runtime() -> None:
-    assert get_type_hints(inspect.unwrap(asr.open))["model"] == asr.ModelFiles | str | None
+    assert get_type_hints(asr.open)["model"] == asr.ModelFiles | str | None
     assert get_type_hints(asr.Recognizer.recognize)["return"] is asr.Result
     assert get_type_hints(asr.ModelFiles)["asr"] == asr.PathInput
 
@@ -102,9 +101,9 @@ def test_catalog_selection_and_offline_error(tmp_path: Path) -> None:
         bundle = next(model for model in cache.list() if model.id == "en-es-it-pt")
         assert "pt" in bundle.languages
         with pytest.raises(asr.ModelNotCachedError):
-            await asr.Recognizer.load(language="pt", cache=cache, download=False)
+            await asr.open(language="pt", cache=cache, download=False)
         with pytest.raises(asr.LanguageError):
-            await asr.Recognizer.load(language="no-such-language", cache=cache, download=False)
+            asr.open(language="no-such-language")
         assert not cache.root.exists()
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
@@ -164,4 +163,4 @@ def test_concurrent_cache_population(
 def test_load_error_returns_through_async_bridge(tmp_path: Path) -> None:
     model = asr.ModelFiles(tmp_path / "missing.tzf", tmp_path / "vad.onnx")
     with pytest.raises(asr.ModelError, match=r"missing\.tzf"):
-        asyncio.run(asyncio.wait_for(asr.Recognizer.load(model), 15))
+        asyncio.run(asyncio.wait_for(asr.open(model).text("any.wav"), 15))

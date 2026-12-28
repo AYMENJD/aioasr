@@ -31,7 +31,7 @@ template: home.html
 <div class="words">
 <h2>{{ languages }} languages, one argument.</h2>
 <p>Name the language, and its model is downloaded from Hugging Face once, between 30 and 40 MB. It stays <a href="guides/models/">in your cache folder</a>, so the next run needs no network.</p>
-<p>If you do not know the language, leave it out and aioasr listens for it first.</p>
+<p>If you do not know the language, aioasr can <a href="guides/languages/#detect-the-language">listen for it first</a>.</p>
 <p><a class="button small" href="guides/languages/">All languages</a></p>
 </div>
 </section>

@@ -4,7 +4,8 @@ import aioasr as asr
 
 
 async def main():
-    talk = await asr.recognize("talk.wav", language="en")
+    async with asr.open(language="en") as speech:
+        talk = await speech.recognize("talk.wav")
 
     print(talk.text)
     for word in talk.words:

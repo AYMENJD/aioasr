@@ -7,7 +7,8 @@ description: Write SRT and WebVTT subtitles, choose how long lines and cues may 
 ```python
 from pathlib import Path
 
-talk = await asr.recognize("talk.wav", language="en")
+async with asr.open(language="en") as speech:
+    talk = await speech.recognize("talk.wav")
 
 Path("talk.srt").write_text(talk.to_srt(), encoding="utf-8")
 Path("talk.vtt").write_text(talk.to_vtt(), encoding="utf-8")

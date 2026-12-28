@@ -104,7 +104,7 @@ def inline(text):
 
 
 def signature(item, name):
-    awaited = "async " if "async" in item.labels and not generator(item) else ""
+    awaited = "async " if "async" in item.labels else ""
     parameters = [p for p in item.parameters if p.name not in ("self", "cls")]
     parts, star = [], False
     for parameter in parameters:
@@ -118,7 +118,6 @@ def signature(item, name):
             part += f" = {parameter.default}" if parameter.annotation else f"={parameter.default}"
         parts.append(part)
     returns = f" -> {PRIVATE.sub('', str(item.returns))}" if item.returns is not None else ""
-    returns = re.sub(r"AsyncGenerator\[(\w+), None\]", r"AsyncContextManager[\1]", returns)
     one = f"{awaited}def {name}({', '.join(parts)}){returns}"
     if len(one) > 76:
         one = (
@@ -126,10 +125,6 @@ def signature(item, name):
         )
     code = highlight(one, PythonLexer(), HtmlFormatter(nowrap=True)).strip()
     return f'<div class="highlight"><pre><code>{code}</code></pre></div>'
-
-
-def generator(item):
-    return any("contextmanager" in str(decorator.value) for decorator in item.decorators)
 
 
 def rows(items, prefix):
@@ -186,9 +181,7 @@ def described(parameters, documented, prefix):
 def function(item, name, level):
     text, documented, returns, raises = sections(item)
     shown = name.split(".")[-1]
-    title = f"{'await ' if 'async' in item.labels and not generator(item) else ''}{name}()"
-    if generator(item):
-        title = f"async with {name}()"
+    title = f"{'await ' if 'async' in item.labels else ''}{name}()"
     parts = [
         f"{'#' * level} `{title}` {{ #{slug(name)} }}",
         prose(text),

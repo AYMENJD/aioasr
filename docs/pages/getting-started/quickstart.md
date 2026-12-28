@@ -15,15 +15,18 @@ import aioasr as asr
 
 
 async def main():
-    print(await asr.text("talk.wav", language="en"))
+    async with asr.open(language="en") as speech:
+        print(await speech.text("talk.wav"))
 
 
 asyncio.run(main())
 ```
 
+`open()` loads the model, and `speech` is a [`Recognizer`](../reference/recognizer.md) that you can use for as many recordings as you like, also from many tasks at once. The model is released at the end of the block.
+
 The first run downloads the English model, about 32 MB, and [keeps it on your disk](../guides/models.md). After that the program works without a network.
 
-`language` is a code such as `en`, `ar` or `ja`. [Languages](../guides/languages.md) lists all {{ languages }}. If you leave it out, the language is detected first, with one more small model.
+`language` is a code such as `en`, `ar` or `ja`. [Languages](../guides/languages.md) lists all {{ languages }}, and shows how to [detect](../guides/languages.md#detect-the-language) the one that is spoken.
 
 !!! tip "Without Python"
     `aioasr talk.wav --language en` does the same in the terminal. [Command line](../guides/command-line.md) has the rest.
@@ -33,7 +36,7 @@ The first run downloads the English model, about 32 MB, and [keeps it on your di
 `recognize()` also returns the time of every word:
 
 ```python
-talk = await asr.recognize("talk.wav", language="en")
+talk = await speech.recognize("talk.wav")
 
 print(talk.text)
 print(talk.duration)
@@ -48,17 +51,34 @@ The same result can become [subtitles](../guides/subtitles.md):
 Path("talk.srt").write_text(talk.to_srt(), encoding="utf-8")
 ```
 
-## Keep the model loaded
+## Load the model once
 
-`text()` and `recognize()` load the model for one recording and release it. If you have more than one, open the model once:
+Loading takes about {{ load }} ms and the memory of a whole model. A bot or a server opens the model once and keeps it. You do not need a block for that:
 
 ```python
-async with asr.open(language="en") as speech:
-    for path in ("monday.wav", "tuesday.wav"):
-        print(await speech.text(path))
+speech = asr.open(language="en")  # At the top of your file
+
+
+async def on_voice(path):
+    return await speech.text(path)
 ```
 
-`speech` is a [`Recognizer`](../reference/recognizer.md). Many tasks can share it.
+The model loads with the first recording and stays loaded until the program ends. There are two more ways to [open it](../reference/recognition.md#open):
+
+- `speech = await asr.open(language="en")` loads it now, so the first recording does not wait.
+- `async with asr.open(language="en") as speech:` loads it now and releases it at the end of the block.
+
+Without a block, `await speech.aclose()` releases the model earlier.
+
+If a script has only one recording, there is a shortcut. It also works without `language`, and then detects it first:
+
+```python
+text = await asr.text("talk.wav", language="en")
+talk = await asr.recognize("talk.wav", language="en")
+```
+
+!!! warning "Not in a loop or a handler"
+    `asr.text()` and `asr.recognize()` load the model on every call. For a voice message of three seconds that takes four times as long as with a loaded model, and each call that runs at the same time needs memory for its own copy.
 
 ## Listen live
 

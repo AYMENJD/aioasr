@@ -40,4 +40,4 @@ if not text:
 
 ## One loop
 
-A recognizer belongs to the event loop that opened it. In another loop, for example in a second `asyncio.run()`, it raises `RuntimeError`. Open it inside the program's main function and pass it on.
+A recognizer works in one event loop at a time. You can use it in one `asyncio.run()` after another, but a second loop that runs at the same time in another thread gets `RuntimeError`. Open a recognizer for each of them.

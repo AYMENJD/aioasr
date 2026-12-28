@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
-
 from . import _native
 from ._engine import Recognizer, Session, Stream, _call, _detect, _load_id, _path, _view
 from ._errors import (
@@ -84,8 +81,7 @@ KERNELS = _native.KERNELS
 """The code the engine picked for this processor, such as `avx2` or `neon-dotprod`."""
 
 
-@asynccontextmanager
-async def open(
+def open(
     model: ModelFiles | str | None = None,
     *,
     language: str | None = None,
@@ -95,12 +91,16 @@ async def open(
     workers: int = 1,
     threads: int | None = None,
     max_pending: int = 16,
-) -> AsyncGenerator[Recognizer, None]:
-    """Load a model and keep it for many recordings. It is closed at the end of the block.
+) -> Recognizer:
+    """Keep a model for many recordings. It is loaded once.
+
+    `async with` loads it now and closes it at the end of the block. `await` loads it now and
+    leaves closing to you, with `Recognizer.aclose`. Without either, it loads on first use.
 
     Args:
         model: ID of a catalog model, or `ModelFiles`. Without it, `language` picks the model.
-        language: Language of the recordings, such as `en`. Each call can override it.
+        language: Language of the recordings, such as `en`. Each call can override it. It is
+            needed here, unless you name a model.
         download: Allow downloads. With `False` a missing model raises `ModelNotCachedError`.
         cache: Where models are kept.
         lid: Path of the language identification model, for `Recognizer.detect_language`.
@@ -109,20 +109,7 @@ async def open(
             available cores, shared between the workers.
         max_pending: Pieces of audio that may wait for a worker, over all calls.
     """
-    engine = await Recognizer.load(
-        model,
-        language=language,
-        download=download,
-        cache=cache,
-        lid=lid,
-        workers=workers,
-        threads=threads,
-        max_pending=max_pending,
-    )
-    try:
-        yield engine
-    finally:
-        await engine.aclose()
+    return Recognizer(model, language, download, cache, lid, workers, threads, max_pending)
 
 
 async def recognize(
@@ -135,7 +122,8 @@ async def recognize(
 ) -> Result:
     """Recognize one recording, with the time of every word.
 
-    The model is loaded for this call and closed after it. Use `open` for more than one.
+    The model is loaded for this call and closed after it, which costs time and memory on
+    every call. In a bot, a server or a loop, use `open` once and call it on the recognizer.
 
     Args:
         source: Path of a WAV file, or `PCM` in memory.
@@ -184,6 +172,9 @@ async def text(
     options: DecodeOptions | None = None,
 ) -> str:
     """Recognize one recording and return only its text. It takes what `recognize` takes.
+
+    The model is loaded for this call and closed after it, which costs time and memory on
+    every call. In a bot, a server or a loop, use `open` once and call it on the recognizer.
 
     Args:
         source: Path of a WAV file, or `PCM` in memory.
