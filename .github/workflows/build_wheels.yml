@@ -3,10 +3,9 @@ name: Build and Publish Wheels
 on:
   workflow_dispatch:
   push:
-    branches:
+    branches: # Without this line every tag would start it too
       - main
-    tags:
-      - "v*"
+    # Only for a new version, which the first job checks.
     paths:
       - aioasr/rust/Cargo.toml
 
@@ -17,13 +16,32 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
+      build: ${{ steps.version.outputs.build }}
       release_tag: ${{ steps.release_tag.outputs.name }}
       prerelease: ${{ steps.release_tag.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v6
+      - name: Check for a new version
+        id: version
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version() { python3 -c 'import sys, tomllib; print(tomllib.loads(sys.stdin.read())["package"]["version"])'; }
+          new=$(version < aioasr/rust/Cargo.toml)
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git fetch --no-tags --depth=1 origin "$BEFORE"
+            old=$(git show "$BEFORE:aioasr/rust/Cargo.toml" | version)
+            if [[ "$old" == "$new" ]]; then
+              build=false
+              echo "The version is still $new, so there is nothing to release." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - name: Check release tag
         id: release_tag
-        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        if: steps.version.outputs.build == 'true'
         shell: bash
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("aioasr/rust/Cargo.toml", "rb"))["package"]["version"])')
@@ -51,6 +69,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -130,6 +149,7 @@ jobs:
 
   sdist:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -149,7 +169,6 @@ jobs:
 
   publish:
     needs: [prepare, build, sdist]
-    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -187,7 +206,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease || 'false' }}
         run: |
-          printf 'aioasr %s\n\nBuilt with tinyasr revision `%s`.\n' "${TAG#v}" "$(sed -n '2p' aioasr/rust/vendor/tinyasr/UPSTREAM)" > notes.md
+          bash .github/workflows/release-notes.sh "$TAG" > notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
           gh release create "$TAG" --draft --verify-tag --title "${TAG#v}" --notes-file notes.md --prerelease="$PRERELEASE"
 
