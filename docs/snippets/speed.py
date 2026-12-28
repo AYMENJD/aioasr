@@ -78,7 +78,10 @@ def main() -> None:
              "speed": value("old", "one_thread")},
         ],
         "values": {
-            **{key: old.get("values", {}).get(key, "?") for key in ("wer", "corpus_minutes")},
+            **{
+                key: old.get("values", {}).get(key, "?")
+                for key in ("wer", "corpus_minutes", "files")
+            },
             "memory": f"{round(value('one', 'memory_mb'), -1):.0f}",
             "parallel_workers": workers,
             "parallel_memory": f"{round(value('all', 'parallel_memory_mb'), -1):.0f}",

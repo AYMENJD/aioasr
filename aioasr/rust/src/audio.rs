@@ -1,7 +1,3 @@
-use std::{fs::File, io::BufReader, path::Path};
-
-use hound::{SampleFormat, WavReader};
-
 pub const RATE: u32 = tinyasr::SAMPLE_RATE;
 pub const BLOCK: usize = (RATE / 4) as usize;
 
@@ -60,85 +56,6 @@ impl Format {
             })
             .collect()
     }
-}
-
-pub struct Wav {
-    reader: WavReader<BufReader<File>>,
-    format: Format,
-    bits: u16,
-}
-
-impl Wav {
-    pub fn open(path: &Path) -> Result<Self, String> {
-        let reader = WavReader::open(path).map_err(|err| format!("{}: {err}", path.display()))?;
-        let spec = reader.spec();
-        let encoding = if spec.sample_format == SampleFormat::Float {
-            "f32le"
-        } else {
-            "s16le"
-        };
-        let format = Format::new(spec.sample_rate, spec.channels.into(), encoding)?;
-        Ok(Self {
-            reader,
-            format,
-            bits: spec.bits_per_sample,
-        })
-    }
-
-    pub fn rate(&self) -> u32 {
-        self.format.rate
-    }
-
-    pub fn duration(&self) -> f64 {
-        f64::from(self.reader.duration()) / f64::from(self.format.rate)
-    }
-
-    pub fn read(&mut self) -> Result<Vec<f32>, String> {
-        let channels = self.format.channels;
-        let frames = self.format.rate as usize / 4;
-        let samples = frames * channels;
-        let mut pcm = Vec::with_capacity(frames);
-        if self.format.float {
-            mix(
-                self.reader.samples::<f32>().take(samples),
-                channels,
-                &mut pcm,
-                |x| x.is_finite().then_some(x.clamp(-1.0, 1.0)),
-            )?;
-        } else {
-            let scale = (1_u64 << (self.bits - 1)) as f32;
-            mix(
-                self.reader.samples::<i32>().take(samples),
-                channels,
-                &mut pcm,
-                |x| Some(x as f32 / scale),
-            )?;
-        }
-        Ok(pcm)
-    }
-}
-
-fn mix<T>(
-    source: impl Iterator<Item = hound::Result<T>>,
-    channels: usize,
-    output: &mut Vec<f32>,
-    convert: impl Fn(T) -> Option<f32>,
-) -> Result<(), String> {
-    let mut sum = 0.0;
-    let mut n = 0;
-    for item in source {
-        sum += convert(item.map_err(|err| err.to_string())?).ok_or("WAV samples must be finite")?;
-        n += 1;
-        if n == channels {
-            output.push(sum / channels as f32);
-            n = 0;
-            sum = 0.0;
-        }
-    }
-    if n != 0 {
-        return Err("WAV data ends with an incomplete frame".into());
-    }
-    Ok(())
 }
 
 /// Zero crossings of the low-pass filter on each side of an output sample.

@@ -12,7 +12,8 @@ import pytest
 import aioasr as asr
 from aioasr import bench
 
-WAV = Path(__file__).parent / "fixtures" / "speech.wav"
+FIXTURES = Path(__file__).parent / "fixtures"
+WAV = FIXTURES / "speech.wav"
 
 
 def read_pcm() -> bytes:
@@ -60,6 +61,27 @@ def test_real_file_pcm_resampling_and_concurrency(model: asr.ModelFiles, tmp_pat
             await speech.text(WAV)
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_compressed_files(model: asr.ModelFiles, tmp_path: Path) -> None:
+    """Opus in both of its modes, MP3 and AAC, each in the container it is usually in."""
+
+    async def scenario() -> None:
+        async with asr.open(model, language="en") as speech:
+            for name in ("speech.ogg", "speech.webm", "speech.mp3", "speech.m4a"):
+                talk = await speech.recognize(FIXTURES / name)
+                assert "quiet library" in talk.text.lower(), name
+                assert "before the rain began" in talk.text.lower(), name
+                assert talk.duration == pytest.approx(5.3, abs=0.05), name
+
+            cut = tmp_path / "voice"  # Without an ending, and only the first part
+            cut.write_bytes((FIXTURES / "speech.ogg").read_bytes()[:9000])
+            assert "quiet library" in (await speech.text(cut)).lower()
+            cut.write_bytes(b"this is not music")
+            with pytest.raises(asr.AudioError, match="cannot read this kind of file"):
+                await speech.text(cut)
+
+    asyncio.run(asyncio.wait_for(scenario(), 60))
 
 
 def test_real_live_iteration_manual_flush_and_cancellation(model: asr.ModelFiles) -> None:

@@ -23,7 +23,7 @@ class Job:
     def start(
         self,
         live: bool,
-        wav: Path | None,
+        path: Path | None,
         rate: int,
         channels: int,
         encoding: str,
@@ -43,7 +43,7 @@ class Job:
 class Identifier:
     def detect(
         self,
-        wav: Path | None,
+        path: Path | None,
         pcm: bytes | None,
         rate: int,
         channels: int,
@@ -60,4 +60,4 @@ def load(
     max_pending: int,
 ) -> Awaitable[Engine]: ...
 def load_identifier(path: Path, vad: Path) -> Awaitable[Identifier]: ...
-def wav_duration(path: Path) -> Awaitable[float]: ...
+def duration(path: Path) -> Awaitable[float]: ...

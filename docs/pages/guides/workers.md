@@ -80,4 +80,4 @@ One recognizer holds at most 128 recordings and live sessions open at the same t
 
 ## Files and live audio together
 
-A worker that decodes a file works on it in short steps, and live sessions on the same worker wait for these steps. If the delay of live text matters, open one recognizer for live audio and another for files.
+The workers decode files in short steps, and live sessions wait for their turn between these steps. If the delay of live text matters, open one recognizer for live audio and another for files.

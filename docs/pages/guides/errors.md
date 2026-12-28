@@ -17,7 +17,7 @@ except asr.ASRError as error:
 
 | Error | Usual cause | What to do |
 | --- | --- | --- |
-| `AudioError` | The file is no WAV, is missing or damaged, or samples end in the middle of a frame | [Convert it](files.md#mp3-m4a-ogg-and-video) or tell the sender |
+| `AudioError` | The file is missing, damaged or in a rare format, or samples end in the middle of a frame | [Convert it](files.md#other-formats) or tell the sender |
 | `LanguageError` | The model does not know the language | [Look up the code](languages.md) |
 | `LanguageDetectionError` | Speech in an unclear or unknown language | Ask for the language |
 | `ModelError` | No network, a full disk, or a damaged model file | Try again later |

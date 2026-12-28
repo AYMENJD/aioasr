@@ -5,6 +5,9 @@ from pathlib import Path
 import aioasr as asr
 
 
+SOUND = {".wav", ".mp3", ".ogg", ".oga", ".opus", ".m4a", ".flac", ".mp4", ".mkv", ".webm"}
+
+
 async def write(speech: asr.Recognizer, path: Path):
     try:
         text = await speech.text(path)
@@ -16,9 +19,10 @@ async def write(speech: asr.Recognizer, path: Path):
 
 
 async def main(folder: Path):
+    paths = sorted(path for path in folder.iterdir() if path.suffix.lower() in SOUND)
     # Four recordings at the same time, and the model is in memory only once
     async with asr.open(language="en", workers=4) as speech:
-        await asyncio.gather(*(write(speech, path) for path in sorted(folder.glob("*.wav"))))
+        await asyncio.gather(*(write(speech, path) for path in paths))
 
 
 if len(sys.argv) != 2:

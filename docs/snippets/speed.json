@@ -44,6 +44,7 @@
     "live_cpu_avx": "40",
     "delay": "1.2",
     "gain": "1.7",
-    "report": "System                      Linux 6.18.58.1-microsoft-standard-WSL2 x86_64\nProcessor                   12th Gen Intel(R) Core(TM) i5-12450H (12 CPUs, avx-vnni)\nPython                      3.13.5\nModel load                  158 ms\nFile, 1 thread              66x real time\nFile, 4 threads (default)   115x real time\n8 files at once             206x real time\nLive stream                 20% of one core\nFirst live text             after 1.0 s of audio\nLongest event loop delay    1.2 ms\nPeak memory                 111 MB\nPeak memory, 8 files        151 MB"
+    "report": "System                      Linux 6.18.58.1-microsoft-standard-WSL2 x86_64\nProcessor                   12th Gen Intel(R) Core(TM) i5-12450H (12 CPUs, avx-vnni)\nPython                      3.13.5\nModel load                  158 ms\nFile, 1 thread              66x real time\nFile, 4 threads (default)   115x real time\n8 files at once             206x real time\nLive stream                 20% of one core\nFirst live text             after 1.0 s of audio\nLongest event loop delay    1.2 ms\nPeak memory                 111 MB\nPeak memory, 8 files        151 MB",
+    "files": "| Ten minutes of | aioasr | ffmpeg |\n| --- | --- | --- |\n| Voice message, Opus | 0.23 s | 2.56 s |\n| Music, Opus | 0.65 s | 2.94 s |\n| Music, MP3 | 0.53 s | 1.48 s |\n| Music, M4A | 0.62 s | 1.62 s |\n| Music, FLAC | 0.34 s | 0.73 s |"
   }
 }

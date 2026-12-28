@@ -1,19 +1,35 @@
 ---
-description: Recognize WAV files, convert MP3, M4A, OGG and video with ffmpeg, pass sound from memory, and get text piece by piece.
+description: Recognize MP3, OGG, M4A, FLAC, WAV and video files without ffmpeg, pass sound from memory, and get text piece by piece.
 ---
 
 # Files
 
 ```python
 async with asr.open(language="en") as speech:
-    talk = await speech.recognize("talk.wav")
+    talk = await speech.recognize("talk.mp3")
 ```
 
-WAV files can have any sample rate from 8 to 192 kHz, any number of channels up to 32, and 8, 16, 24 or 32-bit samples. Channels are mixed into one.
+This works the same way for a voice message, a song, a phone call or a film:
 
-## MP3, M4A, OGG and video
+| File | Sound inside |
+| --- | --- |
+| `.ogg`, `.oga`, `.opus` | Opus, Vorbis, FLAC |
+| `.mp3`, `.mp2` | MP3, MP2 |
+| `.m4a`, `.mp4` | AAC, ALAC, Opus, MP3 |
+| `.mov` | AAC, plain samples |
+| `.webm`, `.mkv`, `.mka` | Opus, Vorbis, AAC, MP3, FLAC |
+| `.flac` | FLAC |
+| `.wav`, `.aiff` | 8 to 32-bit samples, floats, A-law, µ-law, ADPCM |
+| `.caf` | Plain samples, ALAC, Opus |
+| `.aac` | AAC |
 
-aioasr reads WAV and raw samples. For everything else, let [ffmpeg](https://ffmpeg.org/download.html) decode the sound and pass it on without a file in between:
+You do not need ffmpeg for any of them. The content decides, so a wrong ending does no harm. Any sample rate from 8 to 192 kHz is fine, and all channels are mixed into one.
+
+A file is read piece by piece, so a film needs no more memory than a voice message. If a recording was cut off, you get the text up to that point.
+
+## Other formats
+
+WMA, AMR, AC-3, AVI and AAC with more than two channels are not built in. For them, let [ffmpeg](https://ffmpeg.org/download.html) decode the sound and pass it on without a file in between:
 
 ```python
 import asyncio
@@ -39,7 +55,7 @@ async def decode(path: str) -> asr.PCM:
 
 async def main():
     async with asr.open(language="en") as speech:
-        print(await speech.text(await decode("talk.mp3")))
+        print(await speech.text(await decode("talk.amr")))
 
 
 asyncio.run(main())

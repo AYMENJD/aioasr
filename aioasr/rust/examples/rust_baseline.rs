@@ -1,8 +1,7 @@
 //! Direct tinyasr file benchmark using the same chunking and sample format as aioasr.
 
-use std::{env, fs::File, io::BufReader, time::Instant};
+use std::{env, fs, time::Instant};
 
-use hound::WavReader;
 use tinyasr::{Models, Transcription};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -18,23 +17,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     models.set_threads(threads);
     for index in 0..=runs {
         let start = Instant::now();
-        let mut file = WavReader::new(BufReader::new(File::open(path)?))?;
-        let spec = file.spec();
-        if spec.channels != 1 || spec.sample_rate != 16000 || spec.bits_per_sample != 16 {
+        let file = fs::read(path)?;
+        // Python's wave module writes this header: mono, 16 kHz, 16 bits, then the samples.
+        let (head, samples) = file.split_at_checked(44).ok_or("expected a WAV file")?;
+        if head[22..28] != [1, 0, 0x80, 0x3E, 0, 0] || head[34..40] != *b"\x10\0data" {
             return Err("expected mono 16 kHz signed 16-bit WAV".into());
         }
         let mut decoder = Transcription::new(&models, language, beam)?;
         let mut words = 0;
-        let mut samples = file.samples::<i16>();
-        loop {
-            let pcm = samples
-                .by_ref()
-                .take(4000)
-                .map(|sample| sample.map(|x| f32::from(x) / 32768.0))
-                .collect::<Result<Vec<_>, _>>()?;
-            if pcm.is_empty() {
-                break;
-            }
+        for piece in samples.chunks(8000) {
+            let pcm: Vec<_> = piece
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&sample| f32::from(i16::from_le_bytes(sample)) / 32768.0)
+                .collect();
             decoder.push(&pcm);
             words += decoder.by_ref().map(|piece| piece.len()).sum::<usize>();
         }

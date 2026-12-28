@@ -17,6 +17,7 @@ aioasr turns speech into text in async **Python**. It runs on your own machine, 
 - **Fast**: One laptop core writes down a minute of speech in about a second
 - **Small**: A Python process with a loaded model takes about 110 MB, so it fits on a cheap server
 - **Private**: The audio never leaves your machine, and after the first download it works offline
+- **Any recording**: MP3, OGG, M4A, FLAC, WAV and the sound of videos, without ffmpeg
 - **Live**: Show the text while someone is still speaking
 - **73 languages**: Name one, or let it be detected
 - **Timed**: Every word has its time, and `to_srt()` and `to_vtt()` write subtitles
@@ -28,7 +29,6 @@ aioasr turns speech into text in async **Python**. It runs on your own machine, 
 ## Requirements
 
 - Python 3.10+
-- [ffmpeg](https://ffmpeg.org/download.html), only for MP3, OGG, M4A and video. WAV files work without it.
 
 ## Installation
 
@@ -94,7 +94,7 @@ The first run downloads the model of your language, about 30 to 40 MB, and [keep
 
 ## Telegram bot
 
-This bot answers every voice message with its text. It uses [Pytdbot](https://github.com/pytdbot/client), which you install with `pip install "pytdbot[tdjson]"`, and ffmpeg:
+This bot answers every voice message with its text. It uses [Pytdbot](https://github.com/pytdbot/client), which you install with `pip install "pytdbot[tdjson]"`:
 
 ```python
 import asyncio
@@ -114,17 +114,6 @@ client = Client(
 speech = asr.open(language="en", workers=2)
 
 
-async def decode(path: str) -> asr.PCM:
-    # Voice messages are OGG files, ffmpeg turns them into plain samples
-    ffmpeg = await asyncio.create_subprocess_exec(
-        *("ffmpeg", "-nostdin", "-v", "error", "-i", path),
-        *("-ac", "1", "-ar", "16000", "-f", "s16le", "-"),
-        stdout=asyncio.subprocess.PIPE,
-    )
-    samples, _ = await ffmpeg.communicate()
-    return asr.PCM(samples, format=asr.PCMFormat(16_000))
-
-
 @client.on_message()
 async def write_down(c: Client, message: types.Message):
     if not isinstance(message.content, types.MessageVoiceNote):
@@ -134,7 +123,7 @@ async def write_down(c: Client, message: types.Message):
         file = await message.download()
         if not file:  # An error from Telegram
             return
-        text = await speech.text(await decode(file.path))
+        text = await speech.text(file.path)
 
     await message.reply_text(text[:4096] or "I can't hear anyone in there 🤔")
 
@@ -185,6 +174,8 @@ aioasr bench talk.wav -l en
 - You for viewing or using this project.
 
 - [@dkaraush](https://github.com/dkaraush) for creating [tinyasr](https://github.com/dkaraush/tinyasr), the engine inside aioasr, and [its speech models](https://huggingface.co/TelegramMessenger/TinyASR).
+
+- [Symphonia](https://github.com/pdeljanov/Symphonia), which reads the audio and video files, and [Opus](https://opus-codec.org), whose reference code our own Opus decoder follows.
 
 ## License
 

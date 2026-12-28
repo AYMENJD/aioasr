@@ -10,6 +10,8 @@ The speed says how much audio is written down in the time that passes. At {{ spe
 
 These numbers are from {{ machine }}, with the model `en-es-it-pt` and the default options. The rows without AVX2 or AVX run the engine's code for such processors on the same machine. A real old processor is slower.
 
+The test recording is a short clip, repeated. Speed depends on the recording: audiobook chapters of two to eight minutes needed about one and a half to two and a half times as long per minute of sound.
+
 ## Measure your machine
 
 The benchmark is part of the package. It needs a 16-bit WAV file with speech, repeats it to a minute and prints a report:
@@ -25,6 +27,16 @@ aioasr bench speech.wav --language en
 `--markdown` prints a table and `--json` prints data for a program. `--runs` and `--workers` change how much is measured.
 
 Close other programs before you measure. Laptops run slower on battery and when they are hot, so repeat the test and compare the middle values.
+
+## Reading files
+
+The sound of a file is decoded while it is recognized, on the same worker. This is the processor time to turn a file into the samples that the model needs, on one core:
+
+{{ files }}
+
+aioasr has its own decoder for Opus, the format of voice messages. The model hears nothing above 8 kHz, so the decoder does not compute it. In ten kinds of speech and music it needed less time than libopus, the reference decoder, and than six decoders written in Rust.
+
+A program that only reads files peaks at 12 MB of memory, however long they are.
 
 ## Threads
 

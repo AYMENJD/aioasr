@@ -62,7 +62,7 @@ class PCM:
 
 
 AudioSource: TypeAlias = PathInput | PCM
-"""A recording: the path of a WAV file, or `PCM` in memory."""
+"""A recording: the path of an audio or video file, or `PCM` in memory."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -6,7 +6,7 @@ description: What aioasr does between the sound and the text, where the work run
 
 ## From sound to text
 
-1. **Samples.** The audio is read piece by piece, mixed into one channel and resampled to 16 kHz.
+1. **Samples.** The file is decoded piece by piece, mixed into one channel and resampled to 16 kHz.
 2. **Speech.** A small model finds where someone speaks. Silence is skipped, so it costs almost nothing.
 3. **Words.** The speech model reads the spoken parts and writes tokens with their times.
 4. **Text.** Several guesses are kept until a pause, then the best one is chosen, with punctuation and capital letters.
@@ -31,7 +31,7 @@ your tasks ──► asyncio ──► queue ──► worker ──► text
                                      one copy of the model
 ```
 
-A worker decodes one recording at a time. All workers read the same copy of the model, so ten workers do not need ten times the memory.
+Recordings are decoded in short steps, and each step goes to the next free worker. A worker does one step at a time, so the number of workers is the number of recordings that are decoded at once. All workers read the same copy of the model, so ten workers do not need ten times the memory.
 
 ## What stays in memory
 
@@ -42,6 +42,8 @@ A worker decodes one recording at a time. All workers read the same copy of the 
 ## Built on tinyasr
 
 The speech engine is [tinyasr](https://github.com/dkaraush/tinyasr) by [dkaraush](https://github.com/dkaraush), and the speech models are from the same project. aioasr brings it to async Python: the workers, live streams, model downloads, subtitles and types. It also adds faster code for x86-64 processors, with old ones included.
+
+[Symphonia](https://github.com/pdeljanov/Symphonia) opens the audio and video files. It is under the [Mozilla Public License 2.0](https://github.com/pdeljanov/Symphonia/blob/master/LICENSE). The decoder for Opus is our own, written after the [reference implementation](https://opus-codec.org).
 
 The model that finds speech is [Silero VAD](https://github.com/snakers4/silero-vad). The speech models were trained mainly on [YODAS v3](https://huggingface.co/datasets/espnet/yodas3).
 

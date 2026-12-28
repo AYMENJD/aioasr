@@ -418,7 +418,7 @@ class Recognizer:
         self,
         *,
         language: str | None,
-        wav: Path | None,
+        path: Path | None,
         layout: PCMFormat,
         options: DecodeOptions,
         live: bool = False,
@@ -435,7 +435,7 @@ class Recognizer:
                 reply = await _call(
                     job.start(
                         live,
-                        wav,
+                        path,
                         layout.sample_rate,
                         layout.channels,
                         layout.encoding,
@@ -461,7 +461,7 @@ class Recognizer:
     ) -> AsyncGenerator[Segment, None]:
         layout = source.format if isinstance(source, PCM) else _DEFAULT_FORMAT
         async with self._job(
-            language=language, wav=_path(source), layout=layout, options=options
+            language=language, path=_path(source), layout=layout, options=options
         ) as (job, start):
             progress.update(start)
             if isinstance(source, PCM):
@@ -496,7 +496,7 @@ class Recognizer:
         """Recognize a recording and give each piece of speech as soon as it is ready.
 
         Args:
-            source: Path of a WAV file, or `PCM` in memory.
+            source: Path of an audio or video file, or `PCM` in memory.
             language: Language of this recording.
             options: How text is chosen.
         """
@@ -512,7 +512,7 @@ class Recognizer:
         """Recognize a recording, with the time of every word.
 
         Args:
-            source: Path of a WAV file, or `PCM` in memory.
+            source: Path of an audio or video file, or `PCM` in memory.
             language: Language of this recording.
             options: How text is chosen.
         """
@@ -533,7 +533,7 @@ class Recognizer:
         """Recognize a recording and return only its text.
 
         Args:
-            source: Path of a WAV file, or `PCM` in memory.
+            source: Path of an audio or video file, or `PCM` in memory.
             language: Language of this recording.
             options: How text is chosen.
         """
@@ -552,7 +552,7 @@ class Recognizer:
             options: How text is chosen, and which events are sent.
         """
         settings = options or _DEFAULT_LIVE
-        job = self._job(language=language, wav=None, layout=format, options=settings, live=True)
+        job = self._job(language=language, path=None, layout=format, options=settings, live=True)
         return Session(job, format, settings)
 
     def stream(
@@ -590,7 +590,7 @@ class Recognizer:
         Open the recognizer with `lid=` for this, see `ModelCache.download_lid`.
 
         Args:
-            source: Path of a WAV file, or `PCM` in memory.
+            source: Path of an audio or video file, or `PCM` in memory.
             candidates: Languages to choose from. The default is the languages of the model.
         """
         if self._lid is None:

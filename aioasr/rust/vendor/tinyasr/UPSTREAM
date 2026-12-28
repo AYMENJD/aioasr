@@ -21,5 +21,6 @@ All x86-64 kernels from SSSE3 up give the same text, with any number of threads.
 7. kernels() names the code picked for the processor (src/lib.rs, src/kernels.rs).
 8. detect_speech() picks a language from audio that is already filtered for speech
    (src/lid/mod.rs).
+9. Options::clock is Send, so a session can move between threads (src/lib.rs).
 
 To see them: git log -p main..x86-kernels in the fork. This folder is a copy of its src.

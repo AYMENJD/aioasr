@@ -12,13 +12,7 @@ aioasr talk.wav --language en
 
 It prints the text. If your system does not find `aioasr`, write `python -m aioasr` in its place.
 
-## MP3, M4A, OGG and video
-
-If [ffmpeg](https://ffmpeg.org/download.html) is installed, any file with sound works:
-
-```bash
-aioasr talk.mp4 -l en
-```
+MP3, OGG, M4A, FLAC and videos work like WAV, see [Files](files.md). For a rare format such as WMA or AMR, the command uses [ffmpeg](https://ffmpeg.org/download.html) if you have it.
 
 ## Subtitles and other formats
 

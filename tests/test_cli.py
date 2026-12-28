@@ -21,8 +21,11 @@ Run = Callable[..., tuple[int, str, str]]
 @pytest.fixture
 def run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Run:
     async def recognize(path: Path, **_: object) -> asr.Result:
-        with wave.open(str(path)) as sound:
-            seconds = sound.getnframes() / sound.getframerate()
+        try:
+            with wave.open(str(path)) as sound:
+                seconds = sound.getnframes() / sound.getframerate()
+        except wave.Error:
+            raise asr.AudioError(f"{path}: aioasr cannot read this kind of file") from None
         words = (asr.Word("مرحبا", 0.5, 1.0), asr.Word("there.", 1.0, 1.5))
         return asr.Result("en", seconds, (asr.Segment(words),))
 
@@ -87,7 +90,7 @@ def test_no_recording_is_overwritten(run: Run, tmp_path: Path) -> None:
     assert talk.read_bytes() == before
 
 
-def test_other_formats_need_ffmpeg(
+def test_rare_formats_need_ffmpeg(
     run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     broken = tmp_path / "broken.mp3"
@@ -100,7 +103,7 @@ def test_other_formats_need_ffmpeg(
         assert code == 1 and "ffmpeg cannot read it" in err
     monkeypatch.setattr(shutil, "which", lambda _: None)
     code, _, err = run(broken)
-    assert code == 1 and "ffmpeg is not installed" in err
+    assert code == 1 and "ffmpeg is not installed" in err and err.count("broken.mp3") == 1
 
 
 def test_models_and_mistakes(run: Run, tmp_path: Path) -> None:

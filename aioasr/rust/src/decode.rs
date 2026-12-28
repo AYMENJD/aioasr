@@ -6,7 +6,10 @@ use std::{
 
 use tinyasr::{Event, Models, Options, Session, Transcription, Word};
 
-use crate::audio::{Format, Resampler, Wav};
+use crate::{
+    audio::{Format, Resampler},
+    media::Media,
+};
 
 pub type RawWord = (String, f32, f32, bool);
 pub type RawEvent = (u8, Vec<RawWord>, Vec<RawWord>, f32, f32);
@@ -25,7 +28,7 @@ pub struct Settings {
 pub struct Start {
     pub live: bool,
     pub format: Format,
-    pub wav: Option<PathBuf>,
+    pub path: Option<PathBuf>,
     pub settings: Settings,
 }
 
@@ -44,11 +47,15 @@ enum Decoder<'a> {
     File(Box<Transcription<'a>>),
 }
 
+/// Where the audio comes from.
+enum Sound {
+    File(Box<Media>),
+    Samples(Format, Resampler),
+}
+
 pub struct JobState<'a> {
     decoder: Decoder<'a>,
-    converter: Resampler,
-    format: Format,
-    wav: Option<Wav>,
+    sound: Sound,
     finished: bool,
 }
 
@@ -76,7 +83,7 @@ impl<'a> JobState<'a> {
         let Start {
             live,
             format,
-            wav,
+            path,
             settings,
         } = start;
         let Settings {
@@ -87,11 +94,12 @@ impl<'a> JobState<'a> {
             context,
             score,
         } = settings;
-        let wav = wav
-            .as_deref()
-            .map(Wav::open)
-            .transpose()
-            .map_err(|e| format!("audio:{e}"))?;
+        let sound = match path {
+            Some(path) => Sound::File(Box::new(
+                Media::open(&path).map_err(|e| format!("audio:{e}"))?,
+            )),
+            None => Sound::Samples(format, Resampler::new(format.rate)),
+        };
         let language = if language.is_empty() && model.langs().len() == 1 {
             model.langs()[0]
         } else {
@@ -126,12 +134,9 @@ impl<'a> JobState<'a> {
             }
             Decoder::File(Box::new(file))
         };
-        let converter = Resampler::new(wav.as_ref().map_or(format.rate, Wav::rate));
         Ok(Self {
             decoder,
-            converter,
-            format,
-            wav,
+            sound,
             finished: false,
         })
     }
@@ -141,9 +146,13 @@ impl<'a> JobState<'a> {
             Decoder::File(file) => file.lang(),
             Decoder::Live(session) => session.lang(),
         };
+        let duration = match &self.sound {
+            Sound::File(media) => media.position(),
+            Sound::Samples(_, converter) => converter.duration(),
+        };
         (
             language.to_owned(),
-            self.converter.duration(),
+            duration,
             self.finished,
             Vec::new(),
             Vec::new(),
@@ -158,12 +167,12 @@ impl<'a> JobState<'a> {
             Action::Step => {
                 let started = Instant::now();
                 loop {
-                    let wav = self.wav.as_mut().ok_or("audio:expected WAV input")?;
-                    let pcm = wav.read().map_err(|err| format!("audio:{err}"))?;
-                    if pcm.is_empty() {
+                    let Sound::File(media) = &mut self.sound else {
+                        return Err("audio:expected a file".into());
+                    };
+                    let Some(pcm) = media.read().map_err(|err| format!("audio:{err}"))? else {
                         return Ok(self.finish());
-                    }
-                    let pcm = self.converter.push(pcm);
+                    };
                     let reply = self.push(pcm);
                     if !reply.3.is_empty()
                         || started.elapsed() >= STEP
@@ -174,14 +183,17 @@ impl<'a> JobState<'a> {
                 }
             }
             Action::Push(bytes) => {
-                let mono = self
-                    .format
-                    .mono(&bytes)
-                    .map_err(|err| format!("audio:{err}"))?;
-                // In the pieces `Wav::read` gives: the decoder's results depend a little on them.
+                let Sound::Samples(format, _) = self.sound else {
+                    return Err("audio:expected samples".into());
+                };
+                let mono = format.mono(&bytes).map_err(|err| format!("audio:{err}"))?;
+                // In the pieces `Media::read` gives: the decoder's results depend a little on them.
                 let mut reply = self.reply();
-                for piece in mono.chunks(self.format.rate as usize / 4) {
-                    let pcm = self.converter.push(piece.to_vec());
+                for piece in mono.chunks(format.rate as usize / 4) {
+                    let Sound::Samples(_, converter) = &mut self.sound else {
+                        unreachable!()
+                    };
+                    let pcm = converter.push(piece.to_vec());
                     let next = self.push(pcm);
                     (reply.0, reply.1) = (next.0, next.1);
                     reply.3.extend(next.3);
@@ -217,8 +229,13 @@ impl<'a> JobState<'a> {
     }
 
     fn finish(&mut self) -> Reply {
-        let tail = self.converter.finish();
-        let mut result = self.push(tail);
+        let mut result = match &mut self.sound {
+            Sound::File(_) => self.reply(),
+            Sound::Samples(_, converter) => {
+                let tail = converter.finish();
+                self.push(tail)
+            }
+        };
         match &mut self.decoder {
             Decoder::Live(session) => result.4.extend(events(session.finish())),
             Decoder::File(file) => {

@@ -15,17 +15,6 @@ client = Client(
 speech = asr.open(language="en", workers=2)
 
 
-async def decode(path: str) -> asr.PCM:
-    # Voice messages are OGG files, ffmpeg turns them into plain samples
-    ffmpeg = await asyncio.create_subprocess_exec(
-        *("ffmpeg", "-nostdin", "-v", "error", "-i", path),
-        *("-ac", "1", "-ar", "16000", "-f", "s16le", "-"),
-        stdout=asyncio.subprocess.PIPE,
-    )
-    samples, _ = await ffmpeg.communicate()
-    return asr.PCM(samples, format=asr.PCMFormat(16_000))
-
-
 @client.on_message()
 async def write_down(c: Client, message: types.Message):
     if not isinstance(message.content, types.MessageVoiceNote):
@@ -35,7 +24,7 @@ async def write_down(c: Client, message: types.Message):
         file = await message.download()
         if not file:  # An error from Telegram
             return
-        text = await speech.text(await decode(file.path))
+        text = await speech.text(file.path)
 
     await message.reply_text(text[:4096] or "I can't hear anyone in there 🤔")
 

@@ -1,13 +1,15 @@
 mod audio;
 mod decode;
+mod media;
 mod memory;
+mod opus;
 
 use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
         Arc, Mutex, Once,
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::{self, JoinHandle},
 };
@@ -18,8 +20,9 @@ use tinyasr::Models;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 use crate::{
-    audio::{BLOCK, Format, RATE, Resampler, Wav},
+    audio::{BLOCK, Format, RATE, Resampler},
     decode::{Action, JobState, Reply, Settings, Start},
+    media::Media,
 };
 
 static MODEL_LOADS: Semaphore = Semaphore::const_new(2);
@@ -28,9 +31,12 @@ fn error(reason: impl Into<String>) -> PyErr {
     PyRuntimeError::new_err(reason.into())
 }
 
+/// One open recording or live session.
 struct Slot {
     id: u64,
     closed: AtomicBool,
+    /// Held by the action that is queued or running, so the actions of one job never overlap.
+    turn: Arc<Semaphore>,
 }
 
 enum Message {
@@ -38,75 +44,79 @@ enum Message {
         slot: Arc<Slot>,
         action: Action,
         reply: oneshot::Sender<Result<Reply, String>>,
+        _turn: OwnedSemaphorePermit,
         _permit: OwnedSemaphorePermit,
     },
-    Release(oneshot::Sender<()>),
+    /// Forget a closed job.
+    Release(Arc<Slot>, Option<oneshot::Sender<()>>),
     Wake,
 }
 
-/// One decoder thread: its queue and how many open jobs it holds.
-#[derive(Clone)]
-struct Lane {
-    queue: mpsc::Sender<Message>,
-    jobs: Arc<AtomicUsize>,
-}
-
+/// Decoder threads that share one queue: whichever is free takes the next action, of any job.
 struct Pool {
-    lanes: Vec<Lane>,
+    queue: mpsc::UnboundedSender<Message>,
+    workers: usize,
     threads: Mutex<Vec<JoinHandle<()>>>,
     stop: Arc<AtomicBool>,
+    /// Bounds the actions in the queue.
     pending: Arc<Semaphore>,
-    next_lane: AtomicUsize,
     next_id: AtomicU64,
 }
 
 impl Pool {
     fn new(model: Arc<Models>, workers: usize, max_pending: usize) -> Result<Self, String> {
-        let mut lanes = Vec::with_capacity(workers);
-        let mut threads = Vec::with_capacity(workers);
+        let (queue, receiver) = mpsc::unbounded_channel();
         let stop = Arc::new(AtomicBool::new(false));
-        for index in 0..workers {
-            let (tx, rx) = mpsc::channel(max_pending);
-            let stop_worker = stop.clone();
-            let model = model.clone();
-            let thread = thread::Builder::new()
-                .name(format!("aioasr-{index}"))
-                .spawn(move || work(model, rx, stop_worker))
-                .map_err(|err| format!("worker:cannot start decoder: {err}"))?;
-            lanes.push(Lane {
-                queue: tx,
-                jobs: Arc::new(AtomicUsize::new(0)),
-            });
-            threads.push(thread);
-        }
-        Ok(Self {
-            lanes,
-            threads: Mutex::new(threads),
-            stop,
+        let pool = Self {
+            queue,
+            workers,
+            threads: Mutex::new(Vec::with_capacity(workers)),
+            stop: stop.clone(),
             pending: Arc::new(Semaphore::new(max_pending)),
-            next_lane: AtomicUsize::new(0),
             next_id: AtomicU64::new(0),
-        })
+        };
+        // The first worker owns the jobs, which borrow the model. The others borrow both from it.
+        let (started, ready) = std::sync::mpsc::channel();
+        let first = thread::Builder::new()
+            .name("aioasr-0".into())
+            .spawn(move || {
+                let shared = Shared {
+                    model: &model,
+                    queue: Mutex::new(receiver),
+                    jobs: Mutex::new(HashMap::new()),
+                    stop: &stop,
+                };
+                thread::scope(|scope| {
+                    for index in 1..workers {
+                        let spawned = thread::Builder::new()
+                            .name(format!("aioasr-{index}"))
+                            .spawn_scoped(scope, || shared.work());
+                        if let Err(err) = spawned {
+                            // Every worker that did start ends when the queue closes.
+                            shared.queue.lock().unwrap().close();
+                            let _ = started.send(Err(err));
+                            return;
+                        }
+                    }
+                    let _ = started.send(Ok(()));
+                    shared.work();
+                });
+            });
+        match first.and_then(|thread| {
+            pool.threads.lock().unwrap().push(thread);
+            ready.recv().unwrap_or(Ok(()))
+        }) {
+            Ok(()) => Ok(pool),
+            Err(err) => Err(format!("worker:cannot start decoder: {err}")),
+        }
     }
 
     fn stop(&self) {
         self.stop.store(true, Ordering::Release);
         self.pending.close();
-        for lane in &self.lanes {
-            let _ = lane.queue.try_send(Message::Wake);
+        for _ in 0..self.workers {
+            let _ = self.queue.send(Message::Wake);
         }
-    }
-
-    /// The lane with the fewest open jobs, taking turns among equals.
-    fn lane(&self) -> Lane {
-        let n = self.lanes.len();
-        let first = self.next_lane.fetch_add(1, Ordering::Relaxed);
-        let lane = (0..n)
-            .map(|i| &self.lanes[first.wrapping_add(i) % n])
-            .min_by_key(|lane| lane.jobs.load(Ordering::Relaxed))
-            .expect("a pool has at least one worker");
-        lane.jobs.fetch_add(1, Ordering::Relaxed);
-        lane.clone()
     }
 
     fn join(&self) {
@@ -117,56 +127,73 @@ impl Pool {
     }
 }
 
-fn work(model: Arc<Models>, mut queue: mpsc::Receiver<Message>, stop: Arc<AtomicBool>) {
-    let mut jobs = HashMap::<u64, (Arc<Slot>, JobState<'_>)>::new();
-    while let Some(command) = queue.blocking_recv() {
-        if stop.load(Ordering::Acquire) {
-            break;
-        }
-        jobs.retain(|_, (slot, _)| !slot.closed.load(Ordering::Acquire));
-        let (slot, action, reply, _permit) = match command {
-            Message::Run {
-                slot,
-                action,
-                reply,
-                _permit,
-            } => (slot, action, reply, _permit),
-            Message::Release(reply) => {
-                let _ = reply.send(());
-                continue;
+/// What the workers of one pool have in common.
+struct Shared<'a> {
+    model: &'a Models,
+    queue: Mutex<mpsc::UnboundedReceiver<Message>>,
+    /// Jobs that no worker is busy with.
+    jobs: Mutex<HashMap<u64, JobState<'a>>>,
+    stop: &'a AtomicBool,
+}
+
+impl Shared<'_> {
+    fn work(&self) {
+        loop {
+            // One idle worker waits for the queue, the others wait for the lock.
+            let message = self.queue.lock().unwrap().blocking_recv();
+            let Some(message) = message else { break };
+            if self.stop.load(Ordering::Acquire) {
+                break;
             }
-            Message::Wake => continue,
-        };
-        if slot.closed.load(Ordering::Acquire) {
-            let _ = reply.send(Err("closed:decoder closed".into()));
-            continue;
+            match message {
+                Message::Run {
+                    slot,
+                    action,
+                    reply,
+                    _turn,
+                    _permit,
+                } => {
+                    if slot.closed.load(Ordering::Acquire) {
+                        let _ = reply.send(Err("closed:decoder closed".into()));
+                    } else if !reply.is_closed() {
+                        let result = self.run(&slot, action);
+                        // First, because the answer brings the next action of this job.
+                        drop(_turn);
+                        let _ = reply.send(result);
+                    }
+                }
+                Message::Release(slot, done) => {
+                    let state = self.jobs.lock().unwrap().remove(&slot.id);
+                    drop(state);
+                    if let Some(done) = done {
+                        let _ = done.send(());
+                    }
+                }
+                Message::Wake => {}
+            }
         }
-        if reply.is_closed() {
-            continue;
-        }
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match action {
-            Action::Start(start) => {
-                let state = JobState::new(&model, start)?;
+    }
+
+    fn run(&self, slot: &Slot, action: Action) -> Result<Reply, String> {
+        let state = self.jobs.lock().unwrap().remove(&slot.id);
+        // A panic loses only this job: the weights are read-only and every other job has its own state.
+        let (state, result) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if let Action::Start(start) = action {
+                let state = JobState::new(self.model, start)?;
                 let status = state.reply();
-                jobs.insert(slot.id, (slot.clone(), state));
-                Ok(status)
+                return Ok((state, Ok(status)));
             }
-            action => jobs
-                .get_mut(&slot.id)
-                .ok_or_else(|| "closed:decoder closed".to_owned())?
-                .1
-                .run(action, &slot.closed),
-        }));
-        match result {
-            Ok(result) => {
-                let _ = reply.send(result);
-            }
-            Err(_) => {
-                // Only this job is lost: the weights are read-only and every other job has its own state.
-                jobs.remove(&slot.id);
-                let _ = reply.send(Err("worker:decoder panicked".into()));
-            }
+            let mut state = state.ok_or("closed:decoder closed")?;
+            let result = state.run(action, &slot.closed);
+            Ok((state, result))
+        }))
+        .unwrap_or_else(|_| Err("worker:decoder panicked".to_owned()))?;
+        let mut jobs = self.jobs.lock().unwrap();
+        // Closed meanwhile: its `Release` may already be done.
+        if !slot.closed.load(Ordering::Acquire) {
+            jobs.insert(slot.id, state);
         }
+        result
     }
 }
 
@@ -208,10 +235,10 @@ impl Engine {
         let id = self.pool.next_id.fetch_add(1, Ordering::Relaxed);
         Ok(Job {
             pool: self.pool.clone(),
-            lane: self.pool.lane(),
             slot: Arc::new(Slot {
                 id,
                 closed: AtomicBool::new(false),
+                turn: Arc::new(Semaphore::new(1)),
             }),
         })
     }
@@ -234,34 +261,35 @@ impl Engine {
 #[pyclass(module = "aioasr._native")]
 struct Job {
     pool: Arc<Pool>,
-    lane: Lane,
     slot: Arc<Slot>,
 }
 
 impl Job {
     fn request<'py>(&self, py: Python<'py>, action: Action) -> PyResult<Bound<'py, PyAny>> {
         let pool = self.pool.clone();
-        let lane = self.lane.queue.clone();
         let slot = self.slot.clone();
         future_into_py(py, async move {
             if slot.closed.load(Ordering::Acquire) {
                 return Err(error("closed:decoder closed"));
             }
+            let stopped = |_| error("closed:recognizer closed");
+            let turn = slot.turn.clone().acquire_owned().await.map_err(stopped)?;
             let permit = pool
                 .pending
                 .clone()
                 .acquire_owned()
                 .await
-                .map_err(|_| error("closed:recognizer closed"))?;
+                .map_err(stopped)?;
             let (reply, rx) = oneshot::channel();
-            lane.send(Message::Run {
-                action,
-                reply,
-                slot,
-                _permit: permit,
-            })
-            .await
-            .map_err(|_| error("closed:decoder worker stopped"))?;
+            pool.queue
+                .send(Message::Run {
+                    action,
+                    reply,
+                    slot,
+                    _turn: turn,
+                    _permit: permit,
+                })
+                .map_err(|_| error("closed:decoder worker stopped"))?;
             rx.await
                 .map_err(|_| error("closed:decoder worker stopped"))?
                 .map_err(error)
@@ -270,8 +298,10 @@ impl Job {
 
     fn stop(&self) {
         if !self.slot.closed.swap(true, Ordering::AcqRel) {
-            self.lane.jobs.fetch_sub(1, Ordering::Relaxed);
-            let _ = self.lane.queue.try_send(Message::Wake);
+            let _ = self
+                .pool
+                .queue
+                .send(Message::Release(self.slot.clone(), None));
         }
     }
 }
@@ -289,7 +319,7 @@ impl Job {
         &self,
         py: Python<'py>,
         live: bool,
-        wav: Option<PathBuf>,
+        path: Option<PathBuf>,
         rate: u32,
         channels: usize,
         encoding: &str,
@@ -306,7 +336,7 @@ impl Job {
             py,
             Action::Start(Start {
                 live,
-                wav,
+                path,
                 format,
                 settings: Settings {
                     language,
@@ -338,10 +368,13 @@ impl Job {
 
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.stop();
-        let lane = self.lane.queue.clone();
+        let pool = self.pool.clone();
+        let slot = self.slot.clone();
         future_into_py(py, async move {
+            // After the action that still runs.
+            let _turn = slot.turn.clone().acquire_owned().await;
             let (done, rx) = oneshot::channel();
-            if lane.send(Message::Release(done)).await.is_ok() {
+            if pool.queue.send(Message::Release(slot, Some(done))).is_ok() {
                 let _ = rx.await;
             }
             Ok(())
@@ -407,26 +440,20 @@ struct Identifier(Arc<tinyasr::lid::Model>);
 
 type Guess = Option<(String, f32)>;
 
-fn identify_wav(
+fn identify_file(
     model: &tinyasr::lid::Model,
     path: &std::path::Path,
     candidates: &[&str],
 ) -> Result<Guess, String> {
-    let mut wav = Wav::open(path)?;
-    let mut resampler = Resampler::new(wav.rate());
+    let mut media = Media::open(path)?;
     let slice = RATE as usize * 5;
     let limit = RATE as usize * 30;
     let mut window = Vec::with_capacity(slice + BLOCK);
     let mut speech = Vec::new();
     loop {
-        let mono = wav.read()?;
-        let eof = mono.is_empty();
-        let mono = if eof {
-            resampler.finish()
-        } else {
-            resampler.push(mono)
-        };
-        window.extend(mono);
+        let piece = media.read()?;
+        let eof = piece.is_none();
+        window.extend(piece.unwrap_or_default());
         if window.len() >= slice || eof {
             if let Some(heard) = model.speech(&window) {
                 speech.extend(heard);
@@ -454,7 +481,7 @@ impl Identifier {
     fn detect<'py>(
         &self,
         py: Python<'py>,
-        wav: Option<PathBuf>,
+        path: Option<PathBuf>,
         pcm: Option<Vec<u8>>,
         rate: u32,
         channels: usize,
@@ -472,8 +499,8 @@ impl Identifier {
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
                 let candidates: Vec<_> = candidates.iter().map(String::as_str).collect();
-                if let Some(path) = wav {
-                    return identify_wav(&model, &path, &candidates)
+                if let Some(path) = path {
+                    return identify_file(&model, &path, &candidates)
                         .map_err(|err| error(format!("audio:{err}")));
                 }
                 let mut resampler = Resampler::new(rate);
@@ -518,11 +545,11 @@ fn load_identifier<'py>(
 }
 
 #[pyfunction]
-fn wav_duration(py: Python<'_>, path: PathBuf) -> PyResult<Bound<'_, PyAny>> {
+fn duration(py: Python<'_>, path: PathBuf) -> PyResult<Bound<'_, PyAny>> {
     future_into_py(py, async move {
         tokio::task::spawn_blocking(move || {
-            Wav::open(&path)
-                .map(|wav| wav.duration())
+            Media::open(&path)
+                .and_then(Media::length)
                 .map_err(|err| error(format!("audio:{err}")))
         })
         .await
@@ -548,6 +575,6 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Identifier>()?;
     module.add_function(wrap_pyfunction!(load, module)?)?;
     module.add_function(wrap_pyfunction!(load_identifier, module)?)?;
-    module.add_function(wrap_pyfunction!(wav_duration, module)?)?;
+    module.add_function(wrap_pyfunction!(duration, module)?)?;
     Ok(())
 }

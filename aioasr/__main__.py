@@ -86,17 +86,8 @@ def _complain(message: str) -> None:
     print(f"aioasr: {message}", file=sys.stderr)
 
 
-def _is_wav(path: Path) -> bool:
-    with path.open("rb") as file:
-        head = file.read(12)
-    return head[:4] == b"RIFF" and head[8:] == b"WAVE"
-
-
-async def _convert(path: Path, output: Path) -> None:
-    """Let ffmpeg write the sound of any other file as WAV."""
-    ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg is None:
-        raise asr.AudioError("this is not a WAV file, and ffmpeg is not installed to read it")
+async def _convert(ffmpeg: str, path: Path, output: Path) -> None:
+    """Let ffmpeg write the sound of a file as WAV."""
     process = await asyncio.create_subprocess_exec(
         *(ffmpeg, "-nostdin", "-v", "error"),
         *("-i", f"file:{path}"),  # Never a URL or an option, whatever the name is
@@ -127,11 +118,20 @@ async def _each(
 
     async def one(path: Path) -> asr.Result:
         async with free:
-            if _is_wav(path):
+            try:
                 return await recognize(path)
+            except asr.AudioError as error:
+                # ffmpeg reads some rare formats that aioasr does not
+                ffmpeg = shutil.which("ffmpeg")
+                if not path.is_file():
+                    raise
+                if ffmpeg is None:
+                    raise asr.AudioError(
+                        f"{error}, and ffmpeg is not installed to try it"
+                    ) from error
             with tempfile.TemporaryDirectory(prefix="aioasr-") as folder:
                 sound = Path(folder) / "sound.wav"
-                await _convert(path, sound)
+                await _convert(ffmpeg, path, sound)
                 return await recognize(sound)
 
     failed = 0
@@ -145,7 +145,7 @@ async def _each(
                     target.write_text(text, encoding="utf-8")
             except (asr.ASRError, OSError) as error:
                 failed += 1
-                _complain(f"{path}: {_explain(error)}")
+                _complain(f"{path}: {_explain(error).removeprefix(f'{path}: ')}")
                 continue
             if target is not None:
                 print(f"{path} -> {target}", file=sys.stderr)
@@ -244,7 +244,7 @@ def _text(argv: Sequence[str]) -> int:
         epilog=_COMMANDS,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("files", nargs="+", metavar="FILE", help="WAV, or anything ffmpeg reads")
+    parser.add_argument("files", nargs="+", metavar="FILE", help="audio or video files")
     parser.add_argument("-l", "--language", help="such as en; detected if you leave it out")
     parser.add_argument("-f", "--format", choices=_FORMATS, help="default: from --output, or txt")
     parser.add_argument("-o", "--output", metavar="PATH", help="file, or folder for several files")

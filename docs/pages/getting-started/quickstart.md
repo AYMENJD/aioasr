@@ -1,10 +1,10 @@
 ---
-description: Turn a WAV file into text with a few lines of async Python, then get word times, subtitles and live text.
+description: Turn a recording into text with a few lines of async Python, then get word times, subtitles and live text.
 ---
 
 # Quickstart
 
-You need a WAV file with someone speaking. If yours is an MP3, an M4A or a video, see [Files](../guides/files.md) first.
+You need a recording with someone speaking. MP3, OGG, M4A, FLAC, WAV and videos [all work](../guides/files.md).
 
 ## Get the text
 

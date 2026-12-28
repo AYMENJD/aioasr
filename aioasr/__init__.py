@@ -126,7 +126,7 @@ async def recognize(
     every call. In a bot, a server or a loop, use `open` once and call it on the recognizer.
 
     Args:
-        source: Path of a WAV file, or `PCM` in memory.
+        source: Path of an audio or video file, or `PCM` in memory.
         language: Language of the recording, such as `ar` or `en`. Without it the
             language is detected first.
         download: Allow downloads. With `False` a missing model raises an error.
@@ -151,7 +151,7 @@ async def recognize(
             else:
                 path = _path(source)
                 assert path is not None
-                duration = await _call(_native.wav_duration(path))
+                duration = await _call(_native.duration(path))
             return Result(None, duration, ())
         if guess.score < 0.5:
             raise LanguageDetectionError(
@@ -177,7 +177,7 @@ async def text(
     every call. In a bot, a server or a loop, use `open` once and call it on the recognizer.
 
     Args:
-        source: Path of a WAV file, or `PCM` in memory.
+        source: Path of an audio or video file, or `PCM` in memory.
         language: Language of the recording. Without it the language is detected first.
         download: Allow downloads. With `False` a missing model raises an error.
         cache: Where models are kept.

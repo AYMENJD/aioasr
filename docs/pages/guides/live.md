@@ -101,7 +101,7 @@ Chunks can have any length. 100 ms is a good size: smaller ones cost more work, 
 
 ## Several speakers
 
-Each stream or session belongs to one worker, and a worker can serve several of them in turns. A live speaker needs about {{ live_cpu }}% of one core on a [recent laptop](performance.md), so one worker for every three speakers is a good start:
+The workers serve all streams and sessions in turns. A live speaker needs about {{ live_cpu }}% of one core on a [recent laptop](performance.md), so one worker for every three speakers is a good start:
 
 ```python
 async with asr.open(language="en", workers=2, threads=1) as speech:

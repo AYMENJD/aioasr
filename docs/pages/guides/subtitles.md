@@ -51,13 +51,13 @@ Characters of Chinese, Japanese and Korean are wide. `width=16` to `20` fits the
 
 ## From a video and back
 
-Take the sound out of the video with ffmpeg:
+Pass the video itself, its sound is read directly:
 
-```bash
-ffmpeg -i talk.mp4 -vn -ac 1 -ar 16000 talk.wav
+```python
+talk = await speech.recognize("talk.mp4")
 ```
 
-Then add the subtitles as a track that people can turn on:
+[ffmpeg](https://ffmpeg.org/download.html) adds the subtitles as a track that people can turn on:
 
 ```bash
 ffmpeg -i talk.mp4 -i talk.srt -c copy -c:s mov_text \
