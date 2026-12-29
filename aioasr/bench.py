@@ -11,7 +11,7 @@ import statistics
 import sys
 import tempfile
 import wave
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
@@ -260,7 +260,11 @@ async def run(
     )
 
 
-def main(argv: Sequence[str] | None = None, prog: str = "python -m aioasr.bench") -> None:
+def main(
+    argv: Sequence[str] | None = None,
+    prog: str = "python -m aioasr.bench",
+    on_progress: Callable[[str, int, int], None] | None = None,
+) -> None:
     """Command line entry point."""
     parser = argparse.ArgumentParser(prog=prog, description="Measure aioasr on this machine.")
     parser.add_argument("audio", type=Path, help="16-bit PCM WAV with speech")
@@ -284,7 +288,8 @@ def main(argv: Sequence[str] | None = None, prog: str = "python -m aioasr.bench"
             model = ModelFiles(args.asr, args.vad)
         elif args.model or args.language:
             # Fetch before timing the load.
-            model = await ModelCache().download(args.model or _model_for(args.language).id)
+            cache = ModelCache(on_progress=on_progress)
+            model = await cache.download(args.model or _model_for(args.language).id)
         else:
             parser.error("pass --language, --model or --asr and --vad")
         return await run(args.audio, model, args.language, runs=args.runs, workers=args.workers)

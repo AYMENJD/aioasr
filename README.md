@@ -140,7 +140,7 @@ The [documentation](https://aioasr.pages.dev) has guides for all of it, [recipes
 aioasr talk.wav -l en               # Print the text
 aioasr talk.mp4 -l en -o talk.srt   # Write subtitles
 aioasr *.mp3 -l en -o texts/ -w 4   # Many files, four at once
-aioasr models                       # List the models and their languages
+aioasr languages                    # List the languages
 ```
 
 [Command line](https://aioasr.pages.dev/guides/command-line/) lists all options.

@@ -11,6 +11,30 @@ async with asr.open(language="ar") as speech:
     print(await speech.text("clip.wav"))
 ```
 
+You can write it the way you have it:
+
+| You pass | You get |
+| --- | --- |
+| `en`, `EN` | English |
+| `English` | English |
+| `en-US`, `pt_BR`, as phones, browsers and Telegram send them | English, Portuguese |
+| `zh-TW` | Chinese in traditional characters |
+
+A typing mistake raises [`LanguageError`](../reference/errors.md#languageerror) with a hint, such as `did you mean 'en' (English)?`.
+
+## Let people choose
+
+`LANGUAGES` has the code and the name of every language, sorted by name. This fills a menu:
+
+```python
+for code, name in asr.LANGUAGES.items():
+    menu.add(name, value=code)
+```
+
+In the terminal, `aioasr languages` prints the same list.
+
+## All languages
+
 aioasr knows {{ languages }} languages with {{ models }} models. Languages that share a model also share its download. [Models](models.md) explains where the files come from and where they are kept.
 
 {{ language_table }}

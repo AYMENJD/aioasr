@@ -29,14 +29,31 @@ async with asr.open(language="en", cache=cache) as speech:
     ...
 ```
 
-To see when something is downloaded, and where to, turn on the log:
+## See the download
 
-```python
-logging.basicConfig(level=logging.INFO)
-```
+The first run says what it is waiting for, on stderr:
 
 ```text
-INFO:aioasr:Downloading en-es-it-pt (32.2 MB) to /home/me/.cache/aioasr
+Downloading en-es-it-pt (32.2 MB) to /home/me/.cache/aioasr, only this once
+```
+
+In the terminal, `aioasr` also shows how far it is. In your own program, `on_progress` tells you:
+
+```python
+def show(model: str, done: int, total: int) -> None:
+    print(f"{model}: {done / total:.0%}")
+
+
+cache = asr.ModelCache(on_progress=show)
+speech = asr.open(language="en", cache=cache)
+```
+
+If the connection breaks, aioasr tries again a few times and continues where it stopped. So does the next run.
+
+The message comes from the logger `aioasr`. This hides it:
+
+```python
+logging.getLogger("aioasr").setLevel(logging.ERROR)
 ```
 
 ## What is downloaded

@@ -56,6 +56,9 @@ def test_real_file_pcm_resampling_and_concurrency(model: asr.ModelFiles, tmp_pat
                 await speech.text(tmp_path / "missing.wav")
             with pytest.raises(asr.LanguageError):
                 await speech.text(WAV, language="xx")
+            with pytest.raises(asr.LanguageError, match="only en, es, it, pt"):
+                await speech.text(WAV, language="ar")
+            assert (await speech.recognize(WAV, language="en-US")).language == "en"
             assert await speech.text(WAV) == wav_result.text
         with pytest.raises(asr.ClosedError):
             await speech.text(WAV)

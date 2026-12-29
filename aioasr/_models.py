@@ -9,27 +9,40 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
-from contextlib import contextmanager, suppress
+import time
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
+from difflib import get_close_matches
 from importlib.resources import files
 from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING, TypedDict
 
 from ._errors import LanguageError, ModelError, ModelNotCachedError
+from ._languages import ALIASES, COUNTRIES, LANGUAGES
 from ._types import PathInput
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    import ssl
+    from collections.abc import Callable, Generator, Iterable
     from typing import TypeVar
 
     T = TypeVar("T")
+    _Report = Callable[[str, int, int], None]
 
 _log = logging.getLogger("aioasr")
 _BLOCK = 256 * 1024
+_CHUNK = 64 * 1024  # Small, to show progress on a slow connection
+_RETRIES = 5
+_PAUSE = 1.0
 _LOCAL_LIMIT = 256 * 1024 * 1024
+
+
+class _Broken(Exception):
+    """The connection failed, and it is worth another try."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,16 +93,42 @@ _MODELS = tuple(
 )
 
 
-def _code(code: str) -> str:
-    return code.strip().replace("_", "-").lower()
+_CODES = tuple(dict.fromkeys(code for info in _MODELS for code in info.languages))
+_BY_NAME = {name.lower(): code for code, name in LANGUAGES.items()}
+
+
+def _find(language: str, codes: Iterable[str]) -> str | None:
+    """The one of `codes` that a code, a name or a code with a region stands for."""
+    known = {code.lower(): code for code in codes}
+    wanted = language.strip().replace("_", "-").lower()
+    # `pt-BR` is `pt`, but `no-such-language` is not `no`
+    region = re.fullmatch(r"([a-z]{2,3}(?:-[a-z]{4})?)-(?:[a-z]{2}|[0-9]{3})", wanted)
+    for form in (wanted, region[1]) if region else (wanted,):
+        same = ALIASES.get(form) or _BY_NAME.get(form) or form
+        for code in (form, same.lower(), same.partition("-")[0] if same != form else form):
+            if code in known:
+                return known[code]
+    return None
+
+
+def _language(language: str, codes: Iterable[str] = _CODES) -> str:
+    """Like `_find`, with an error that helps."""
+    codes = tuple(codes)
+    if code := _find(language, codes):
+        return code
+    if code := _find(language, _CODES):
+        name = LANGUAGES[code.partition("-")[0]]
+        raise LanguageError(f"this model does not know {name} ({code}), only {', '.join(codes)}")
+    wanted = language.strip().lower()
+    close = get_close_matches(wanted, (*LANGUAGES, *_BY_NAME), n=1)
+    code = COUNTRIES.get(wanted) or (_BY_NAME.get(close[0], close[0]) if close else None)
+    hint = f"did you mean {code!r} ({LANGUAGES[code]})?" if code else "see aioasr.LANGUAGES"
+    raise LanguageError(f"unknown language {language!r}, {hint}")
 
 
 def _model_for(language: str) -> ModelInfo:
-    code = _code(language)
-    for info in _MODELS:
-        if code in map(_code, info.languages):
-            return info
-    raise LanguageError(f"no catalog model for {language!r}; see ModelCache.list()")
+    code = _language(language)
+    return next(info for info in _MODELS if code in info.languages)
 
 
 def _candidates() -> tuple[str, ...]:
@@ -206,34 +245,83 @@ def _unpack(source: Path, dest: Path, stop: Event, limit: int) -> str:
     return digest.hexdigest()
 
 
-def _fetch(asset: _Asset, output: Path, stop: Event) -> None:
+def _blocks(url: str, start: int, context: ssl.SSLContext) -> Generator[bytes, None, None]:
+    """Read a file from the network, from a byte on. It ends early if the connection breaks."""
+    from http.client import HTTPException
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    request = Request(url, headers={"Range": f"bytes={start}-"} if start else {})
+    try:
+        with urlopen(request, timeout=20, context=context) as response:
+            if not response.geturl().lower().startswith("https://"):
+                raise ModelError("model download redirected to a non-HTTPS URL")
+            skip = 0 if response.status == 206 else start  # The server sent it from the beginning
+            while block := response.read(_CHUNK):
+                if skip < len(block):
+                    yield block[skip:]
+                skip = max(0, skip - len(block))
+    except HTTPError as error:
+        if error.code < 500 and error.code not in (408, 429):
+            raise ModelError(f"the server answered {error.code} {error.reason}") from error
+        raise _Broken(str(error)) from error
+    except (OSError, HTTPException) as error:
+        raise _Broken(str(error) or type(error).__name__) from error
+
+
+def _fetch(asset: _Asset, part: Path, stop: Event, report: Callable[[int], None]) -> None:
+    """Download into `part`, after what an earlier try left there."""
     # Import on download only. Local inference is usable on Python builds without ssl.
     import ssl
-    from urllib.request import urlopen
 
-    expected = asset["bytes"]
+    context = ssl.create_default_context()
+    total = asset["bytes"]
     digest = hashlib.sha256()
-    size = 0
-    with (
-        urlopen(
-            f"{_BASE}/{asset['path']}", timeout=20, context=ssl.create_default_context()
-        ) as response,
-        output.open("wb") as file,
-    ):
-        if not response.geturl().lower().startswith("https://"):
-            raise ModelError("model download redirected to a non-HTTPS URL")
-        while block := response.read(_BLOCK):
-            _check(stop)
-            size += len(block)
-            if size > expected:
-                raise ModelError("model download exceeded its pinned size")
-            digest.update(block)
-            file.write(block)
-    if size != expected or digest.hexdigest() != asset["sha256"]:
-        raise ModelError(f"downloaded file failed verification: {asset['path']}")
+    done = 0
+    if part.exists():
+        with part.open("rb") as file:
+            while block := file.read(_BLOCK):
+                digest.update(block)
+                done += len(block)
+    kept = done
+    arrived = False
+    failures = 0
+    with part.open("ab") as file:
+        report(done)
+        while done < total:
+            reason = "the connection was closed"
+            try:
+                with closing(_blocks(f"{_BASE}/{asset['path']}", done, context)) as blocks:
+                    for block in blocks:
+                        _check(stop)
+                        file.write(block)
+                        digest.update(block)
+                        done += len(block)
+                        arrived, failures = True, 0
+                        if done > total:
+                            break
+                        report(done)
+            except _Broken as error:
+                reason = str(error)
+            if done < total:
+                failures += 1
+                if not arrived or failures > _RETRIES:
+                    raise ModelError(
+                        f"cannot download {Path(asset['path']).name}, "
+                        f"stopped at {done / 1e6:.1f} of {total / 1e6:.1f} MB: {reason}"
+                    )
+                _log.info("Connection lost, trying again: %s", reason)
+                stop.wait(_PAUSE * 2 ** (failures - 1))
+                _check(stop)
+    if done == total and digest.hexdigest() == asset["sha256"]:
+        return
+    part.unlink()
+    if kept:  # The old part may be the damaged one
+        return _fetch(asset, part, stop, report)
+    raise ModelError(f"downloaded file failed verification: {asset['path']}")
 
 
-def _prepare(root: Path, key: str, download: bool, stop: Event) -> Path:
+def _prepare(root: Path, key: str, download: bool, stop: Event, report: _Report) -> Path:
     asset = _ASSETS[key]
     folder = root / asset["sha256"][:24]
     name = Path(asset["path"]).name.removesuffix(".gz")
@@ -250,14 +338,30 @@ def _prepare(root: Path, key: str, download: bool, stop: Event) -> Path:
         with _lock(folder / ".lock", stop):
             if _cached(target, marker):
                 return target
-            with tempfile.TemporaryDirectory(dir=folder, prefix=".download-") as work:
-                stage = Path(work)
-                _log.info("Downloading %s (%.1f MB) to %s", key, asset["bytes"] / 1e6, root)
-                _fetch(asset, stage / "asset.gz", stop)
-                digest = _unpack(stage / "asset.gz", stage / name, stop, _LOCAL_LIMIT)
+            model, total = key.partition(".")[0], asset["bytes"]
+            part = folder / "download.part"
+            if part.exists() and part.stat().st_size > total:
+                part.unlink()
+            kept = part.stat().st_size if part.exists() else 0
+            # A warning, because Python shows nothing below that unless a program asks for it,
+            # and a first run that waits in silence looks broken
+            _log.warning(
+                "Downloading %s (%.1f MB) to %s, %s",
+                model,
+                total / 1e6,
+                root,
+                f"continuing at {kept / 1e6:.1f} MB" if kept else "only this once",
+            )
+            began = time.monotonic()
+            _fetch(asset, part, stop, lambda done: report(model, done, total))
+            with tempfile.TemporaryDirectory(dir=folder, prefix=".unpack-") as work:
+                stage = Path(work) / name
+                digest = _unpack(part, stage, stop, _LOCAL_LIMIT)
                 _check(stop)
-                (stage / name).replace(target)
+                stage.replace(target)
                 _mark(target, digest, marker)
+            part.unlink()
+            _log.info("Downloaded %s in %.1f s", model, time.monotonic() - began)
         return target
     except (OSError, ImportError, ValueError) as err:
         raise ModelError(f"cannot prepare {name}: {err}") from err
@@ -267,14 +371,34 @@ class ModelCache:
     """The folder that downloaded models are kept in.
 
     Every download is checked against a known SHA-256 before it is used, and processes
-    that need the same model wait for one download.
+    that need the same model wait for one download. A download that breaks off continues
+    where it stopped, also in the next run.
 
     Args:
         root: Folder for the models. The default is the cache folder of the user.
+        on_progress: Called in your event loop while a model is downloaded, with its name,
+            the bytes that are there and the bytes in total.
     """
 
-    def __init__(self, root: PathInput | None = None) -> None:
+    def __init__(
+        self,
+        root: PathInput | None = None,
+        *,
+        on_progress: Callable[[str, int, int], None] | None = None,
+    ) -> None:
         self.root = Path(root).expanduser() if root is not None else _default_root()
+        self._on_progress = on_progress
+
+    def _reporter(self) -> _Report:
+        call = self._on_progress
+        if call is None:
+            return lambda model, done, total: None
+        loop = asyncio.get_running_loop()
+
+        def report(model: str, done: int, total: int) -> None:
+            loop.call_soon_threadsafe(call, model, done, total)
+
+        return report
 
     def list(self) -> tuple[ModelInfo, ...]:
         """List all models that can be downloaded. This does not use the network."""
@@ -294,19 +418,24 @@ class ModelCache:
         return await self._asset("tinylid.bin", True)
 
     async def _asset(self, key: str, download: bool) -> Path:
-        return await _background(lambda stop: _prepare(self.root, key, download, stop))
+        report = self._reporter()
+        return await _background(lambda stop: _prepare(self.root, key, download, stop, report))
 
     async def _bundle(self, model_id: str, download: bool, paragraphs: bool = False) -> ModelFiles:
         if model_id not in {model.id for model in _MODELS}:
             raise ModelError(f"unknown model {model_id!r}; see ModelCache.list()")
 
+        report = self._reporter()
+
         def load(stop: Event) -> ModelFiles:
-            asr = _prepare(self.root, model_id, download, stop)
-            vad = _prepare(self.root, "silero_vad.onnx", download, stop)
-            paragraph_model = (
-                _prepare(self.root, "tinypar.tpar", download, stop) if paragraphs else None
+            def get(key: str) -> Path:
+                return _prepare(self.root, key, download, stop, report)
+
+            return ModelFiles(
+                get(model_id),
+                get("silero_vad.onnx"),
+                get("tinypar.tpar") if paragraphs else None,
             )
-            return ModelFiles(asr, vad, paragraph_model)
 
         return await _background(load)
 

@@ -36,3 +36,5 @@ The package has type information for editors and type checkers.
 ::: ENGINE_VERSION
 
 ::: KERNELS
+
+::: LANGUAGES

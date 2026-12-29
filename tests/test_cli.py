@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import wave
 from collections.abc import Callable
 from pathlib import Path
@@ -110,12 +111,34 @@ def test_models_and_mistakes(run: Run, tmp_path: Path) -> None:
     code, out, _ = run("models", "--cache", tmp_path)
     assert code == 0 and "en-es-it-pt" in out and str(tmp_path) in out
     code, _, err = run(SPEECH, "-l", "xx")
-    assert code == 1 and "aioasr models" in err
+    assert code == 1 and "aioasr languages" in err
     code, _, err = run(SPEECH, "-l", "en", "--offline", "--cache", tmp_path)
     assert code == 1 and "aioasr download" in err
     assert run("download")[0] == 2
     assert run()[1].startswith("usage: aioasr")
     assert run(SPEECH, "-l", "en", "--workers", "0")[0] == 2
+
+    code, out, _ = run("languages")
+    assert code == 0
+    assert "\nen   English\n" in out
+    assert "\nzh   Chinese (zh-Hans, zh-Hant)\n" in out
+
+
+def test_download_status(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status = cli._Status()
+    status.progress("en-es-it-pt", 1, 4)
+    assert capsys.readouterr().err == ""  # Not a terminal, so no line that changes
+
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    status.progress("en", 1, 4_000_000)
+    status.progress("en", 2, 4_000_000)
+    status.progress("en", 2_000_000, 4_000_000)
+    status.say("Connection lost")
+    line = len("en 50% of 4.0 MB")
+    expected = "\ren 0% of 4.0 MB\ren 50% of 4.0 MB\r" + " " * line + "\rConnection lost\n"
+    assert capsys.readouterr().err == expected
 
 
 def test_real_speech(

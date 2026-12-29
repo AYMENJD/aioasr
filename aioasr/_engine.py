@@ -20,7 +20,7 @@ from ._errors import (
     ModelError,
     SessionClosedError,
 )
-from ._models import ModelCache, ModelFiles, _local_files, _model_for
+from ._models import _MODELS, ModelCache, ModelFiles, _language, _local_files, _model_for
 from ._types import (
     PCM,
     AudioSource,
@@ -297,6 +297,10 @@ class Recognizer:
             if language is None:
                 raise LanguageError("pass language= or specify a model")
             model = _model_for(language).id
+        if language is not None and isinstance(model, str):
+            for info in _MODELS:
+                if info.id == model:
+                    language = _language(language, info.languages)
         self._model = model
         self._language = language
         self._download = download
@@ -426,6 +430,9 @@ class Recognizer:
         engine = await self._ready()
         async with self._slots:
             self._check()
+            language = language or self._language
+            if language is not None:
+                language = _language(language, engine.languages)
             try:
                 job = engine.job()
             except RuntimeError as error:
@@ -439,7 +446,7 @@ class Recognizer:
                         layout.sample_rate,
                         layout.channels,
                         layout.encoding,
-                        (language or self._language or ""),
+                        language or "",
                         options.beam,
                         low_cpu,
                         options.hotwords,
@@ -597,7 +604,8 @@ class Recognizer:
             raise ModelError("language identification requires lid= when opening the recognizer")
         await self._ready()
         assert self._identifier is not None
-        return await _detect(self._identifier, source, candidates or self.languages)
+        codes = tuple(_language(code) for code in candidates) if candidates else self.languages
+        return await _detect(self._identifier, source, codes)
 
     async def aclose(self) -> None:
         """Release the model. Calls that still run end with `ClosedError`."""

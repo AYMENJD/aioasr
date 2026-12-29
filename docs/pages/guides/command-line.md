@@ -59,7 +59,7 @@ aioasr download en ar
 
 | Option | What it does |
 | --- | --- |
-| `-l`, `--language` | The language, such as `en`. Without it, it is [detected](languages.md) for each file |
+| `-l`, `--language` | The language, such as `en` or `English`. Without it, it is [detected](languages.md) for each file |
 | `-f`, `--format` | `txt`, `srt`, `vtt` or `json` |
 | `-o`, `--output` | A file, or a folder for several files. Existing texts are replaced |
 | `--hotword` | [A name or phrase to expect](better-text.md). Repeat it for more |
@@ -71,6 +71,7 @@ aioasr download en ar
 
 | Command | What it does |
 | --- | --- |
+| `aioasr languages` | List the languages and their codes |
 | `aioasr models` | List the models |
 | `aioasr download` | Download models. `--detect` adds the one that detects languages |
 | `aioasr bench` | [Measure your machine](performance.md#measure-your-machine) |

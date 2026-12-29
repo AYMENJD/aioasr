@@ -14,6 +14,7 @@ from ._errors import (
     ModelNotCachedError,
     SessionClosedError,
 )
+from ._languages import LANGUAGES
 from ._models import ModelCache, ModelFiles, ModelInfo, _candidates
 from ._types import (
     PCM,
@@ -38,6 +39,7 @@ from ._types import (
 __all__ = [
     "ENGINE_VERSION",
     "KERNELS",
+    "LANGUAGES",
     "PCM",
     "ASRError",
     "AudioError",
@@ -99,8 +101,8 @@ def open(
 
     Args:
         model: ID of a catalog model, or `ModelFiles`. Without it, `language` picks the model.
-        language: Language of the recordings, such as `en`. Each call can override it. It is
-            needed here, unless you name a model.
+        language: Language of the recordings: a code such as `en` or `pt-BR`, or a name such as
+            `English`. Each call can override it. It is needed here, unless you name a model.
         download: Allow downloads. With `False` a missing model raises `ModelNotCachedError`.
         cache: Where models are kept.
         lid: Path of the language identification model, for `Recognizer.detect_language`.

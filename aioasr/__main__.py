@@ -17,11 +17,12 @@ from pathlib import Path
 
 import aioasr as asr
 
-from ._models import _model_for
+from ._models import _CODES, _model_for
 
 _FORMATS = ("txt", "srt", "vtt", "json")
 _COMMANDS = """\
 commands:
+  aioasr languages         list the languages and their codes
   aioasr models            list the models, their languages and where they are kept
   aioasr download en ar    download models now, to work offline later
   aioasr bench talk.wav    measure the speed of this machine
@@ -79,11 +80,43 @@ def _explain(error: Exception) -> str:
         return f"{missing}, get it with `aioasr download{what}`"
     if isinstance(error, OSError) and error.strerror:
         return error.strerror
-    return str(error).replace("ModelCache.list()", "`aioasr models`")
+    return (
+        str(error)
+        .replace("ModelCache.list()", "`aioasr models`")
+        .replace("aioasr.LANGUAGES", "`aioasr languages`")
+    )
+
+
+class _Status(logging.Handler):
+    """Messages on stderr, and a line for the running download if a person can see it."""
+
+    _line = ""
+
+    def _draw(self, line: str) -> None:
+        if line != self._line:
+            # Spaces instead of an escape code, which old consoles of Windows would print
+            print(f"\r{line:<{len(self._line)}}", end="" if line else "\r", file=sys.stderr)
+            sys.stderr.flush()
+            self._line = line
+
+    def progress(self, model: str, done: int, total: int) -> None:
+        if sys.stderr.isatty():
+            share = done * 100 // total
+            self._draw(f"{model} {share}% of {total / 1e6:.1f} MB" if done < total else "")
+
+    def say(self, message: str) -> None:
+        self._draw("")
+        print(message, file=sys.stderr)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.say(record.getMessage())
+
+
+_status = _Status()
 
 
 def _complain(message: str) -> None:
-    print(f"aioasr: {message}", file=sys.stderr)
+    _status.say(f"aioasr: {message}")
 
 
 async def _convert(ffmpeg: str, path: Path, output: Path) -> None:
@@ -161,7 +194,7 @@ async def _each(
 async def _transcribe(
     args: argparse.Namespace, files: Sequence[Path], targets: Sequence[Path | None], form: str
 ) -> int:
-    cache = asr.ModelCache(args.cache)
+    cache = asr.ModelCache(args.cache, on_progress=_status.progress)
     options = asr.DecodeOptions(hotwords=tuple(args.hotword))
     if args.language is None and args.model is None:
 
@@ -245,7 +278,9 @@ def _text(argv: Sequence[str]) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("files", nargs="+", metavar="FILE", help="audio or video files")
-    parser.add_argument("-l", "--language", help="such as en; detected if you leave it out")
+    parser.add_argument(
+        "-l", "--language", help="such as en or English; detected if you leave it out"
+    )
     parser.add_argument("-f", "--format", choices=_FORMATS, help="default: from --output, or txt")
     parser.add_argument("-o", "--output", metavar="PATH", help="file, or folder for several files")
     parser.add_argument(
@@ -263,6 +298,16 @@ def _text(argv: Sequence[str]) -> int:
     files = _expand(args.files)
     targets, form = _targets(parser, files, args.output, args.format)
     return asyncio.run(_transcribe(args, files, targets, form))
+
+
+def _languages(argv: Sequence[str]) -> int:
+    argparse.ArgumentParser(
+        prog="aioasr languages", description="List the languages and their codes."
+    ).parse_args(argv)
+    for code, name in asr.LANGUAGES.items():
+        scripts = ", ".join(item for item in _CODES if item.startswith(f"{code}-"))
+        print(f"{code:<4} {name}{f' ({scripts})' if scripts else ''}")
+    return 0
 
 
 def _models(argv: Sequence[str]) -> int:
@@ -292,7 +337,7 @@ def _download(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     if not (args.languages or args.model or args.detect):
         parser.error("name a language, such as en")
-    cache = asr.ModelCache(args.cache)
+    cache = asr.ModelCache(args.cache, on_progress=_status.progress)
 
     async def fetch() -> None:
         names = [_model_for(language).id for language in args.languages] + args.model
@@ -309,7 +354,7 @@ def _download(argv: Sequence[str]) -> int:
 def _bench(argv: Sequence[str]) -> int:
     from .bench import main as bench
 
-    bench(argv, prog="aioasr bench")
+    bench(argv, prog="aioasr bench", on_progress=_status.progress)
     return 0
 
 
@@ -320,10 +365,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Windows would write a file or a pipe in a code page that lacks most languages
         sys.stdout.reconfigure(encoding="utf-8")
     log = logging.getLogger("aioasr")
-    handler = logging.StreamHandler()
-    log.addHandler(handler)
+    log.addHandler(_status)
     log.setLevel(logging.INFO)  # Shows the downloads
-    commands = {"models": _models, "download": _download, "bench": _bench}
+    commands = {"languages": _languages, "models": _models, "download": _download, "bench": _bench}
     try:
         if argv and argv[0] in commands:
             code = commands[argv[0]](argv[1:])
@@ -340,7 +384,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     finally:
-        log.removeHandler(handler)
+        _status.progress("", 1, 1)  # Leaves a clean line, also after Ctrl+C
+        log.removeHandler(_status)
 
 
 if __name__ == "__main__":
