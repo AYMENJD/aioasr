@@ -1,12 +1,12 @@
 site_name: aioasr
 site_url: !ENV [SITE_URL, https://aioasr.pages.dev/]
-site_description: The documentation of aioasr, an async Python library that turns speech into text on your own machine.
+site_description: The documentation of aioasr, a fast, lightweight async speech-to-text library for Python.
 site_author: aioasr
 repo_url: https://github.com/AYMENJD/aioasr
 edit_uri: ""
 
 extra:
-  home_title: aioasr - Speech to text in async Python
+  home_title: aioasr - Fast, lightweight speech to text for Python
   tagline: Speech to text, in async Python.
 
 docs_dir: pages

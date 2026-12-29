@@ -22,7 +22,7 @@ async def main():
 asyncio.run(main())
 ```
 
-`open()` loads the model, and `speech` is a [`Recognizer`](../reference/recognizer.md) that you can use for as many recordings as you like, also from many tasks at once. The model is released at the end of the block.
+`open()` loads the model and gives you a [`Recognizer`](../reference/recognizer.md). Use it for as many recordings as you like, also from many tasks at once.
 
 The first run downloads the English model, about 32 MB, and [keeps it on your disk](../guides/models.md). After that the program works without a network.
 

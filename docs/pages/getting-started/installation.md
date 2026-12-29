@@ -18,7 +18,7 @@ python -c "import aioasr; print(aioasr.ENGINE_VERSION, aioasr.KERNELS)"
 
 This prints the version of the engine and the code it picked for your processor.
 
-aioasr has no other Python packages behind it. There is no PyTorch, no CUDA and no separate program to install.
+That is all. The package is 2 MB and has no dependencies, so no PyTorch, no CUDA and no ffmpeg.
 
 ## Supported systems
 
@@ -35,7 +35,7 @@ On other systems pip builds the package from source. This needs [Rust](https://r
 
 ## Models
 
-The package has no speech models inside. The first time you use a language, its model is downloaded from Hugging Face, between 30 and 40 MB, and kept in your cache folder.
+The first time you use a language, its model of 30 to 40 MB is downloaded from Hugging Face and kept in your cache folder.
 
 [Models](../guides/models.md) shows where that is, how to change it, and how to prepare a machine without a network.
 

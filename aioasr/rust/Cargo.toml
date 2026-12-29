@@ -2,8 +2,8 @@
 name = "aioasr"
 version = "0.3.0"
 edition = "2024"
-license = "GPL-3.0-or-later"
-description = "Async on-device speech recognition for Python using tinyasr."
+license = "Apache-2.0"
+description = "Fast, lightweight async speech-to-text for Python. 73 languages, live audio and subtitles, no GPU needed."
 repository = "https://github.com/AYMENJD/aioasr"
 publish = false
 include = ["/src/**/*.rs", "/src/opus/LICENSE", "/examples/*.rs", "/rust-toolchain.toml"]

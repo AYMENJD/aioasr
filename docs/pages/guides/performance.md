@@ -6,7 +6,7 @@ description: Measured speed, memory and delay of aioasr on different processors,
 
 {{ speed_table }}
 
-The speed says how much audio is written down in the time that passes. At {{ speed_one }}x, a minute of speech takes {{ minute }} seconds.
+At {{ speed_one }}x, a minute of speech takes {{ minute }} seconds.
 
 These numbers are from {{ machine }}, with the model `en-es-it-pt` and the default options. The rows without AVX2 or AVX run the engine's code for such processors on the same machine. A real old processor is slower.
 
@@ -22,7 +22,7 @@ Speed depends on the recording, so yours can be faster or slower.
 
 ## Compared with tinyasr
 
-aioasr runs on a tuned copy of [tinyasr](https://github.com/dkaraush/tinyasr). The column `tinyasr` is the original engine in a plain Rust program, with the same model, recordings and options. aioasr was measured as you use it, from Python. Both took turns on the same machine, and the middle of three to five runs counts.
+aioasr runs on a tuned copy of [tinyasr](https://github.com/dkaraush/tinyasr). The column `tinyasr` is the original engine in a Rust program, with the same model, recordings and options. aioasr was measured from Python. Both took turns, and the middle of three to five runs counts.
 
 - On one core with AVX2, aioasr is 14% faster.
 - Without AVX it is almost twice as fast, because it has integer code for such processors.

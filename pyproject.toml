@@ -5,10 +5,10 @@ build-backend = "maturin"
 [project]
 name = "aioasr"
 dynamic = ["version"]
-description = "Async, on-device speech recognition for Python using tinyasr."
+description = "Fast, lightweight async speech-to-text for Python. 73 languages, live audio and subtitles, no GPU needed."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
-license = "GPL-3.0-or-later"
+license = "Apache-2.0"
 license-files = ["LICENSE", "aioasr/rust/src/opus/LICENSE", "aioasr/rust/vendor/tinyasr/LICENSE"]
 authors = [{ name = "AYMEN A", email = "let.me.code.safe@gmail.com" }]
 keywords = [

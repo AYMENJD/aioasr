@@ -271,7 +271,7 @@ def values():
 
 
 def on_config(config):
-    config.copyright = f"© {date.today().year} {config.site_author}, GPL-3.0-or-later"
+    config.copyright = f"© {date.today().year} {config.site_author}, Apache-2.0"
     return config
 
 

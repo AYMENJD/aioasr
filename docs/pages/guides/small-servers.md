@@ -4,7 +4,7 @@ description: Run aioasr on a cheap server or a single-board computer, with one c
 
 # Small servers
 
-aioasr is made for machines without a GPU, and it does not need a strong processor either. A server with one core and 512 MB of memory is enough for recordings and a live speaker or two.
+aioasr is light enough for the cheapest servers. One core and 512 MB of memory are enough for recordings and a live speaker or two.
 
 ## One core
 
@@ -19,7 +19,7 @@ Measured on one core of a laptop, limited to what older processors can do:
 
 {{ small_table }}
 
-A cheap server is slower than this laptop, because its cores run at a lower speed and are shared with others. [Measure yours](performance.md#measure-your-machine) before you plan with a number.
+A cheap server is slower than this laptop, so [measure yours](performance.md#measure-your-machine) before you plan with a number.
 
 ## Little memory
 

@@ -10,21 +10,21 @@
 
 </div>
 
-aioasr turns speech into text in async **Python**. It runs on your own machine, without a GPU or an API key, and is powered by [**tinyasr**](https://github.com/dkaraush/tinyasr), a speech engine written in Rust.
+aioasr is a fast, lightweight async **speech-to-text** library for **Python**, powered by [**tinyasr**](https://github.com/dkaraush/tinyasr). It runs on your own machine, without a GPU or an API key.
 
 ## Features
 
-- **Fast**: One laptop core writes down a minute of speech in 1.4 seconds
-- **Small**: A Python process with a loaded model takes about 130 MB, so it fits on a cheap server
-- **Private**: The audio never leaves your machine, and after the first download it works offline
-- **Any recording**: MP3, OGG, M4A, FLAC, WAV and the sound of videos, without ffmpeg
-- **Live**: Show the text while someone is still speaking
+- **Fast**: A minute of speech takes 1.4 seconds on one laptop core
+- **Lightweight**: A 2 MB package without dependencies, and about 130 MB of memory
+- **Private**: The audio never leaves your machine, and it works offline after the first download
+- **Any recording**: MP3, OGG, M4A, FLAC, WAV and videos, without ffmpeg
+- **Live**: Text appears while someone is speaking
 - **73 languages**: Name one, or let it be detected
-- **Timed**: Every word has its time, and `to_srt()` and `to_vtt()` write subtitles
-- **Asynchronous**: Your event loop stays free, and one model serves many recordings at once
-- **Command line**: `aioasr talk.mp4 -l en -o talk.srt` works without writing Python
-- **Well-typed**: Complete type information, so your editor can help you
-- **Runs everywhere**: Ready-made for Linux, Alpine, macOS and Windows, on Intel, AMD and ARM, and quick on old processors too
+- **Timed**: The time of every word, and subtitles as SRT or VTT
+- **Asynchronous**: One model serves many recordings, and your event loop stays free
+- **Command line**: `aioasr talk.mp4 -l en -o talk.srt`, no Python needed
+- **Well-typed**: Complete type information for your editor
+- **Cross-platform**: Linux, Alpine, macOS and Windows, on Intel, AMD and ARM
 
 ## Requirements
 
@@ -37,14 +37,6 @@ You can install aioasr using pip:
 ```bash
 pip install --upgrade aioasr
 ```
-
-You could also install the development version using the following command:
-
-```bash
-pip install --upgrade --pre aioasr
-```
-
-There is nothing to compile, and it has no dependencies.
 
 ## Quick start
 
@@ -155,7 +147,7 @@ aioasr models                       # List the models and their languages
 
 ## Speed
 
-aioasr is built on tinyasr, which is already fast, and gets more out of the same processor. The model is the same, and so is the number of mistakes:
+aioasr runs the same models as tinyasr, faster and with the same accuracy:
 
 | Setup                           | aioasr  | tinyasr |
 | ------------------------------- | ------- | ------- |
@@ -165,9 +157,9 @@ aioasr is built on tinyasr, which is already fast, and gets more out of the same
 | One core, without AVX2          | 15x     | 15x     |
 | One core, without AVX           | **12x** | 6x      |
 
-At `60x`, an hour of speech takes one minute. On one core of a recent processor aioasr is 14% faster, and on processors without AVX almost twice as fast, with the time that Python needs included.
+At `60x`, an hour of speech takes one minute. Measured with audiobooks on an Intel Core i5-12450H laptop, ARM is not compared yet. [How it was measured](https://aioasr.pages.dev/guides/performance/).
 
-Measured with audiobooks on a laptop with an Intel Core i5-12450H. ARM processors are not compared yet. The [docs](https://aioasr.pages.dev/guides/performance/) explain the numbers. See how fast yours is:
+Try it on your machine:
 
 ```bash
 aioasr bench talk.wav -l en
@@ -183,4 +175,4 @@ aioasr bench talk.wav -l en
 
 ## License
 
-GPL-3.0-or-later [License](https://github.com/AYMENJD/aioasr/blob/main/LICENSE)
+Apache 2.0 [License](https://github.com/AYMENJD/aioasr/blob/main/LICENSE)
