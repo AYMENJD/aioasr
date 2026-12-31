@@ -1,6 +1,6 @@
 [package]
 name = "aioasr"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "Apache-2.0"
 description = "Fast, lightweight async speech-to-text for Python. 73 languages, live audio and subtitles, no GPU needed."
