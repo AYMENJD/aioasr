@@ -20,6 +20,8 @@ async def microphone():
         blocksize=1600,  # 100 ms
         callback=heard,
     ):
+        # The model is ready and the microphone is on
+        print("Listening, press Ctrl+C to stop")
         while True:
             yield await chunks.get()
 

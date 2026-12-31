@@ -31,11 +31,14 @@ async with asr.open(language="en", cache=cache) as speech:
 
 ## See the download
 
-The first run says what it is waiting for, on stderr:
+The first run says what it is waiting for and when it has it, on stderr:
 
 ```text
 Downloading en-es-it-pt (32.2 MB) to /home/me/.cache/aioasr, only this once
+Downloaded en-es-it-pt in 4.6 s
 ```
+
+Each model has its own two lines. Inside `async with asr.open(language="en")`, the model is downloaded and loaded.
 
 In the terminal, `aioasr` also shows how far it is. In your own program, `on_progress` tells you:
 
@@ -50,7 +53,7 @@ speech = asr.open(language="en", cache=cache)
 
 If the connection breaks, aioasr tries again a few times and continues where it stopped. So does the next run.
 
-The message comes from the logger `aioasr`. This hides it:
+The messages come from the logger `aioasr`. This hides them:
 
 ```python
 logging.getLogger("aioasr").setLevel(logging.ERROR)

@@ -207,7 +207,7 @@ def test_concurrent_cache_population(
                 "WARNING",
                 f"Downloading test-model (0.0 MB) to {tmp_path / 'models'}, only this once",
             ),
-            ("INFO", "Downloaded test-model in 0.0 s"),
+            ("WARNING", "Downloaded test-model in 0.0 s"),
         ]
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
@@ -316,7 +316,9 @@ def test_download_continues_in_the_next_run(
     path = asyncio.run(cache._asset("test-model", True))
     assert path.read_bytes() == plain
     assert server.starts == ([300_000, 0] if damaged else [300_000])
-    assert caplog.records[-1].getMessage().endswith("continuing at 0.3 MB")
+    started, finished = (record.getMessage() for record in caplog.records[-2:])
+    assert started.endswith("continuing at 0.3 MB")
+    assert finished.startswith("Downloaded test-model in ")
 
 
 def test_load_error_returns_through_async_bridge(tmp_path: Path) -> None:

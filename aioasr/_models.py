@@ -343,7 +343,7 @@ def _prepare(root: Path, key: str, download: bool, stop: Event, report: _Report)
             if part.exists() and part.stat().st_size > total:
                 part.unlink()
             kept = part.stat().st_size if part.exists() else 0
-            # A warning, because Python shows nothing below that unless a program asks for it,
+            # Warnings, because Python shows nothing below that unless a program asks for it,
             # and a first run that waits in silence looks broken
             _log.warning(
                 "Downloading %s (%.1f MB) to %s, %s",
@@ -361,7 +361,7 @@ def _prepare(root: Path, key: str, download: bool, stop: Event, report: _Report)
                 stage.replace(target)
                 _mark(target, digest, marker)
             part.unlink()
-            _log.info("Downloaded %s in %.1f s", model, time.monotonic() - began)
+            _log.warning("Downloaded %s in %.1f s", model, time.monotonic() - began)
         return target
     except (OSError, ImportError, ValueError) as err:
         raise ModelError(f"cannot prepare {name}: {err}") from err
