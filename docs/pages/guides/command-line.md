@@ -67,7 +67,7 @@ aioasr download en ar
 | `--threads` | Threads for each file. The default uses up to 4 cores, shared between the workers |
 | `--model` | The ID of a model, if a language has more than one |
 | `--cache` | Another folder for the models |
-| `--offline` | Never download anything |
+| `--offline` | Never use the network |
 
 | Command | What it does |
 | --- | --- |

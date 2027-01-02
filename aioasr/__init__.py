@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from . import _native
+from ._catalog import LID, VAD
 from ._engine import Recognizer, Session, Stream, _call, _detect, _load_id, _path, _view
 from ._errors import (
     ASRError,
@@ -15,7 +18,7 @@ from ._errors import (
     SessionClosedError,
 )
 from ._languages import LANGUAGES
-from ._models import ModelCache, ModelFiles, ModelInfo, _candidates
+from ._models import ModelCache, ModelFiles, ModelInfo
 from ._types import (
     PCM,
     AudioSource,
@@ -100,10 +103,12 @@ def open(
     leaves closing to you, with `Recognizer.aclose`. Without either, it loads on first use.
 
     Args:
-        model: ID of a catalog model, or `ModelFiles`. Without it, `language` picks the model.
+        model: ID of a model, or `ModelFiles`. Without it, `language` picks the model, and newer
+            models are used when they come out.
         language: Language of the recordings: a code such as `en` or `pt-BR`, or a name such as
             `English`. Each call can override it. It is needed here, unless you name a model.
-        download: Allow downloads. With `False` a missing model raises `ModelNotCachedError`.
+        download: Allow downloads. With `False` no network is used, and a missing model raises
+            `ModelNotCachedError`.
         cache: Where models are kept.
         lid: Path of the language identification model, for `Recognizer.detect_language`.
         workers: Recordings or live sessions that are decoded at the same time, up to 64.
@@ -142,10 +147,11 @@ async def recognize(
     """
     cache = cache or ModelCache()
     if language is None:
-        lid = await cache._asset("tinylid.bin", download)
-        vad = await cache._asset("silero_vad.onnx", download)
+        lid = await cache._asset(LID, download)
+        vad = await cache._asset(VAD, download)
         identifier = await _load_id(lid, vad)
-        guess = await _detect(identifier, source, _candidates())
+        listed = await asyncio.to_thread(cache._listed)
+        guess = await _detect(identifier, source, listed.bases)
         if guess is None:
             if isinstance(source, PCM):
                 with _view(source.data, source.format) as view:

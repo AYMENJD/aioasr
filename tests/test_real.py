@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import aioasr as asr
-from aioasr import bench
+from aioasr import _engine, bench
 
 FIXTURES = Path(__file__).parent / "fixtures"
 WAV = FIXTURES / "speech.wav"
@@ -281,6 +281,32 @@ def test_real_benchmark_report(model: asr.ModelFiles) -> None:
     assert report.first_text is not None
     assert report.memory_mb is None or report.memory_mb > 30
     assert "real time" in report.markdown()
+
+
+def test_only_a_language_follows_the_list(
+    model: asr.ModelFiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def bundle(*_: object) -> asr.ModelFiles:
+        return model
+
+    looked: list[tuple[Path, str]] = []
+    monkeypatch.setattr(asr.ModelCache, "_bundle", bundle)
+    monkeypatch.setattr(_engine, "_update", lambda *args: looked.append(args))
+    cache = asr.ModelCache(tmp_path)
+
+    async def scenario() -> None:
+        async with asr.open("en-es-it-pt", language="en", cache=cache):
+            pass
+        async with asr.open(language="en", cache=cache, download=False):
+            pass
+        async with asr.open(model, language="en", cache=cache):
+            pass
+        assert not looked
+        async with asr.open(language="English", cache=cache):
+            pass
+        assert looked == [(tmp_path, "en")]
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.skipif(

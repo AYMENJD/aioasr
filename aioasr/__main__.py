@@ -17,7 +17,7 @@ from pathlib import Path
 
 import aioasr as asr
 
-from ._models import _CODES, _model_for
+from ._catalog import BUILTIN
 
 _FORMATS = ("txt", "srt", "vtt", "json")
 _COMMANDS = """\
@@ -290,7 +290,7 @@ def _text(argv: Sequence[str]) -> int:
     parser.add_argument("--threads", type=_positive, help="threads for each file")
     parser.add_argument("--model", metavar="ID", help="default: chosen by --language")
     _cache_option(parser)
-    parser.add_argument("--offline", action="store_true", help="never download a model")
+    parser.add_argument("--offline", action="store_true", help="never use the network")
     parser.add_argument("--version", action="version", version=f"aioasr {version('aioasr')}")
     args = parser.parse_args(argv)
     if args.language is None and args.model is None and (args.workers or args.threads):
@@ -305,7 +305,7 @@ def _languages(argv: Sequence[str]) -> int:
         prog="aioasr languages", description="List the languages and their codes."
     ).parse_args(argv)
     for code, name in asr.LANGUAGES.items():
-        scripts = ", ".join(item for item in _CODES if item.startswith(f"{code}-"))
+        scripts = ", ".join(item for item in BUILTIN.codes if item.startswith(f"{code}-"))
         print(f"{code:<4} {name}{f' ({scripts})' if scripts else ''}")
     return 0
 
@@ -340,8 +340,9 @@ def _download(argv: Sequence[str]) -> int:
     cache = asr.ModelCache(args.cache, on_progress=_status.progress)
 
     async def fetch() -> None:
-        names = [_model_for(language).id for language in args.languages] + args.model
-        for name in dict.fromkeys(names):
+        for language in args.languages:
+            await cache._for_language(language)
+        for name in args.model:
             await cache.download(name)
         if args.detect:
             await cache.download_lid()

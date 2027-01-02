@@ -51,4 +51,4 @@ aioasr, tinyasr and its models are under the [Apache License 2.0](https://github
 
 ## Privacy
 
-The audio never leaves your machine. The only network traffic is the download of a model, from Hugging Face, the first time you need it. Pass `download=False` to rule out even that.
+The audio never leaves your machine. The only network traffic is with Hugging Face: the download of a model, the first time you need it, and about once a day a look at the [list of models](../guides/models.md#updates). Pass `download=False` to rule out even that.

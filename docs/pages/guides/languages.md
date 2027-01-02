@@ -45,12 +45,15 @@ Some languages can be written in more than one way. Add the script to the code:
 
 | Code | Text |
 | --- | --- |
-| `ja-Hira` | Japanese in hiragana only |
+| `hi-Deva`, `mr-Deva` | Hindi and Marathi in Devanagari letters |
+| `ja-Hira`, `ja-Kana` | Japanese in hiragana or katakana only |
 | `ku-Kurmanji`, `ku-Sorani` | The two main forms of Kurdish |
 | `no-Bokmål`, `no-Nynorsk` | The two written forms of Norwegian |
 | `sr-Latn` | Serbian in Latin letters |
 | `uz-Latn`, `uz-Cyrl` | Uzbek in Latin or Cyrillic letters |
 | `zh-Hans`, `zh-Hant` | Chinese in simplified or traditional characters |
+
+Arabic has codes for its dialects: `ar-EG`, `ar-Levantine`, `ar-Gulf`, `ar-IQ`, `ar-MA`, `ar-DZ`, `ar-TN`, `ar-LY`, `ar-SD`, `ar-YE` and `ar-MR`. Use `ar` if you do not know which one it is.
 
 ## Detect the language
 
@@ -81,7 +84,7 @@ One recording is written in one language. A person who changes the language in t
 Another small model divides long text into paragraphs. It is for live audio, where a `replace` event brings the finished text at the end:
 
 ```python
-files = await asr.ModelCache().download("en-es-it-pt", paragraphs=True)
+files = await asr.ModelCache().download("en-ru-uk", paragraphs=True)
 
 async with asr.open(files, language="en") as speech:
     ...

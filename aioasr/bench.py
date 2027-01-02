@@ -19,7 +19,7 @@ from time import perf_counter
 from . import _native
 from . import open as open_model
 from ._engine import Recognizer
-from ._models import ModelCache, ModelFiles, _model_for
+from ._models import ModelCache, ModelFiles
 from ._types import Final, Partial, PCMFormat
 
 
@@ -289,7 +289,10 @@ def main(
         elif args.model or args.language:
             # Fetch before timing the load.
             cache = ModelCache(on_progress=on_progress)
-            model = await cache.download(args.model or _model_for(args.language).id)
+            if args.model:
+                model = await cache.download(args.model)
+            else:
+                model = await cache._for_language(args.language)
         else:
             parser.error("pass --language, --model or --asr and --vad")
         return await run(args.audio, model, args.language, runs=args.runs, workers=args.workers)

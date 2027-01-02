@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import threading
 from collections.abc import AsyncGenerator, AsyncIterable, Generator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
@@ -11,7 +12,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
-from . import _native
+from . import _catalog, _native
 from ._errors import (
     ASRError,
     AudioError,
@@ -20,7 +21,7 @@ from ._errors import (
     ModelError,
     SessionClosedError,
 )
-from ._models import _MODELS, ModelCache, ModelFiles, _language, _local_files, _model_for
+from ._models import ModelCache, ModelFiles, _language, _local_files, _update
 from ._types import (
     PCM,
     AudioSource,
@@ -296,11 +297,11 @@ class Recognizer:
         if model is None:
             if language is None:
                 raise LanguageError("pass language= or specify a model")
-            model = _model_for(language).id
-        if language is not None and isinstance(model, str):
-            for info in _MODELS:
-                if info.id == model:
-                    language = _language(language, info.languages)
+            language = (cache or ModelCache())._language(language)
+        elif language is not None and isinstance(model, str):
+            info = _catalog.BUILTIN.find(model)
+            if info is not None:  # Another one is only known once it is loaded
+                language = _language(language, info.knows)
         self._model = model
         self._language = language
         self._download = download
@@ -313,6 +314,7 @@ class Recognizer:
         self._loading: asyncio.Task[None] | None = None
         self._waiting = 0
         self._closed = False
+        self._update: threading.Event | None = None
         self._close_task: asyncio.Future[None] | None = None
         self._slots = asyncio.Semaphore(128)
 
@@ -402,8 +404,10 @@ class Recognizer:
 
     async def _load(self) -> None:
         model = self._model
-        if isinstance(model, str):
-            model = await (self._cache or ModelCache())._bundle(model, self._download)
+        cache = self._cache or ModelCache()
+        follow = model is None and self._download  # Whoever names a model wants that one
+        if model is None or isinstance(model, str):
+            model = await cache._bundle(model, self._language, self._download)
         with tempfile.TemporaryDirectory(prefix="aioasr-") as directory:
             asr, vad, paragraphs = await _local_files(model, Path(directory))
             identifier = await _load_id(Path(self._lid), vad) if self._lid is not None else None
@@ -416,6 +420,8 @@ class Recognizer:
                     await _cleanup(result[0].close())
                 raise
         self._engine, self._identifier = engine, identifier
+        if follow and self._language is not None:
+            self._update = _update(cache.root, self._language)
 
     @asynccontextmanager
     async def _job(
@@ -616,6 +622,8 @@ class Recognizer:
         await _cleanup(self._close_task)
 
     async def _close(self) -> None:
+        if self._update is not None:
+            self._update.set()
         if self._loading is not None:
             self._loading.cancel()
             await asyncio.gather(self._loading, return_exceptions=True)

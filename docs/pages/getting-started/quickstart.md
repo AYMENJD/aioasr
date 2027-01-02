@@ -24,7 +24,7 @@ asyncio.run(main())
 
 `open()` loads the model and gives you a [`Recognizer`](../reference/recognizer.md). Use it for as many recordings as you like, also from many tasks at once.
 
-The first run downloads the English model, about 32 MB, and [keeps it on your disk](../guides/models.md). After that the program works without a network.
+The first run downloads the English model, about 33 MB, and [keeps it on your disk](../guides/models.md). After that the program also works without a network.
 
 `language` is a code such as `en`, `ar` or `ja`. [Languages](../guides/languages.md) lists all {{ languages }}, and shows how to [detect](../guides/languages.md#detect-the-language) the one that is spoken.
 

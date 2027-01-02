@@ -22,7 +22,11 @@ VERSION = tomllib.loads((PACKAGE / "rust/Cargo.toml").read_text(encoding="utf-8"
 PYTHON = tomllib.loads((DOCS.parent / "pyproject.toml").read_text(encoding="utf-8"))["project"][
     "requires-python"
 ].removeprefix(">=")
-ASSETS = json.loads((PACKAGE / "_catalog.json").read_text(encoding="utf-8"))["assets"]
+MODELS = [
+    model
+    for model in json.loads((PACKAGE / "_catalog.json").read_text(encoding="utf-8"))["models"]
+    if model["path"].endswith(".tzf.gz")
+]
 INSTALL = "pip install --pre aioasr" if re.search("[a-z]", VERSION) else "pip install aioasr"
 
 NAMES = run_path(str(PACKAGE / "_languages.py"))["LANGUAGES"]
@@ -59,11 +63,12 @@ MARK = (
 
 
 def models():
-    """The model that is picked for each language: the first in the catalog that has it."""
+    """The model that is picked for each language: the first in the list that has it."""
     found = {}
-    for name, asset in ASSETS.items():
-        for code in asset.get("languages", ()):
-            found.setdefault(code.split("-")[0], (name, asset["bytes"]))
+    for model in MODELS:
+        name = model["path"].removeprefix("models/").removesuffix(".tzf.gz")
+        for code in model["languages"]:
+            found.setdefault(code.split("-")[0], (name, model["bytes"]))
     return found
 
 
@@ -247,7 +252,7 @@ def values():
         "version": VERSION,
         "python": PYTHON,
         "languages": str(len(models())),
-        "models": str(sum("languages" in asset for asset in ASSETS.values())),
+        "models": str(len({name for name, _ in models().values()})),
         "language_table": language_table(),
         "speed_table": speed_table(),
         "small_table": small_table(),
